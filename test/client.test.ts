@@ -435,7 +435,7 @@ test('a same-named skill that no index installed is replaced only after confirma
     }],
   })
   assert.ok(page.text().includes('Same name, not from an index'))
-  assert.equal(document.querySelector('button[aria-label="Delete"]'), null, 'the page does not offer to delete a copy it did not install')
+  assert.ok(document.querySelector('button[aria-label="Delete"]') === null, 'the page does not offer to delete a copy it did not install')
   await page.act(async () => { page.button('Replace').click() })
   assert.ok(page.text().includes('/home/me/.agents/skills/tdd already exists and was not installed from an index. Installing replaces it, and the old copy goes to the trash.'))
   assert.equal(page.calls.filter(([op]) => op === 'index-install').length, 0, 'nothing is replaced before the confirmation')
@@ -708,6 +708,63 @@ test('a confirmation shown again by the search filter leaves focus in the search
   await type('')
   assert.ok(document.querySelector('[role="alertdialog"]'), 'the confirmation comes back with the row')
   assert.ok(document.activeElement === search, 'it does not take focus from the search field')
+  const cancel = page.button('Cancel')
+  cancel.focus()
+  await page.act(async () => { cancel.click() })
+  assert.equal(document.activeElement?.getAttribute('aria-label'), 'Delete', 'Cancel moves focus into the row, not back to the search field')
+  assert.ok(rowOf(document.activeElement)?.textContent?.includes('tdd'))
+  await page.unmount()
+})
+
+/** The Catalog row whose text includes `text`, and its first button: the row's action. */
+function catalogRow(text: string) {
+  const row = [...document.querySelectorAll('[class*="_row_"]')].find(item => item.textContent?.includes(text))
+  return { row, action: row?.querySelector('button') as HTMLButtonElement | null | undefined }
+}
+
+const installed = (name: string) => ({ source: 'owner/repo', kind: 'skill', name, level: 'global', path: `/home/me/.agents/skills/${name}`, action: 'installed' })
+
+test('a second install in the same row keeps it busy while the first one finishes the reload', async () => {
+  const reload = heldState()
+  let installs = 0
+  let answer = (): void => {}
+  const page = await openCatalog(indexView, {
+    'state': reload.state,
+    'index-install': () => {
+      installs += 1
+      return installs === 1 ? installed('tdd') : new Promise((resolve) => { answer = () => { resolve(installed('tdd')) } })
+    },
+  })
+  reload.hold()
+  await page.act(async () => { catalogRow('Test first').action!.click() })
+  await page.settle()
+  assert.equal(catalogRow('Test first').action?.disabled, false, 'the row is free while the page reloads')
+  await page.act(async () => { catalogRow('Test first').action!.click() })
+  assert.equal(installs, 2)
+  reload.release()
+  await page.settle()
+  assert.equal(catalogRow('Test first').action?.disabled, true, 'the first install does not free the row under the second one')
+  answer()
+  await page.settle()
+  assert.equal(catalogRow('Test first').action?.disabled, false)
+  await page.unmount()
+})
+
+test('an action that finishes in one row does not free another row that is still busy', async () => {
+  let answer = (): void => {}
+  const page = await openCatalog(indexView, {
+    'index-install': (body: { name: string }) => body.name === 'tdd'
+      ? new Promise((resolve) => { answer = () => { resolve(installed('tdd')) } })
+      : installed(body.name),
+  })
+  await page.act(async () => { catalogRow('Test first').action!.click() })
+  await page.act(async () => { catalogRow('Short functions').action!.click() })
+  await page.settle()
+  assert.equal(catalogRow('Test first').action?.disabled, true, 'tdd is still installing')
+  assert.equal(catalogRow('Short functions').action?.disabled, false)
+  answer()
+  await page.settle()
+  assert.equal(catalogRow('Test first').action?.disabled, false)
   await page.unmount()
 })
 

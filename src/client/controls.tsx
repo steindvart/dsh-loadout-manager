@@ -59,8 +59,9 @@ export function Switch({ t, checked, disabled, label, onChange }: {
 }
 
 /**
- * A confirmation under a row, announced as an alert dialog named by its
- * question. Opening it from its row moves focus to Cancel; Escape cancels.
+ * A confirmation under a row, announced as an alert dialog named and
+ * described by its question. Opening it from its row moves focus to Cancel;
+ * Escape cancels.
  * While `busy` both buttons stay focusable but ignore presses, and Escape
  * does nothing. When it closes with focus inside, focus returns to the
  * control that opened it or, when that control is gone, to the row, its
@@ -78,16 +79,21 @@ export function Confirm({ t, message, action, busy, onCancel, onConfirm }: {
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
-  // StrictMode runs the effect below twice; the second run would find Cancel focused, so keep what the first one saw.
-  const openedFrom = useRef<{ opener: Element | null } | undefined>(undefined)
+  // StrictMode runs the effect below twice; the second run would find Cancel focused, so keep what the first one decided.
+  const openedFrom = useRef<{ opener: Element | null, takesFocus: boolean } | undefined>(undefined)
   // A layout effect: its cleanup runs before React detaches the box, so it can still see focus and the row.
   useLayoutEffect(() => {
-    openedFrom.current ??= { opener: document.activeElement }
-    const { opener } = openedFrom.current
     const node = box.current
-    // Shown again without a press in its row, as when a search filter brings the row back, it leaves focus where it is.
-    const row = node?.closest(`.${css.row}`) ?? node?.parentElement
-    if (opener === null || opener === document.body || row?.contains(opener) === true) cancel.current?.focus()
+    if (openedFrom.current === undefined) {
+      const active = document.activeElement
+      // Shown again without a press in its row, as when a search filter brings the row back, it leaves focus
+      // where it is and has no opener: closing it then moves focus into the row.
+      const row = node?.closest(`.${css.row}`) ?? node?.parentElement
+      const takesFocus = active === null || active === document.body || row?.contains(active) === true
+      openedFrom.current = { opener: takesFocus ? active : null, takesFocus }
+    }
+    const { opener, takesFocus } = openedFrom.current
+    if (takesFocus) cancel.current?.focus()
     return () => {
       if (node === null || !node.contains(document.activeElement)) return
       const places = placesAround(node)
