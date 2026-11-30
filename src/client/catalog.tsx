@@ -4,10 +4,10 @@
  * then works from the Host cache; installing is always an explicit user action.
  */
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { IndexEntryView, IndexInstallView, IndexSourceView, IndexView } from '../shared/api.ts'
 import { CallError, call, messageOf } from './api.ts'
-import type { T } from './controls.tsx'
+import { Confirm, TrashIcon, type T } from './controls.tsx'
 import css from './Loadout.module.css'
 import type { Scope } from './items.tsx'
 
@@ -23,7 +23,9 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
   const [error, setError] = useState<string | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [sourceBusy, setSourceBusy] = useState<string | undefined>(undefined)
-  const [actionBusy, setActionBusy] = useState<string | undefined>(undefined)
+  /** Busy rows by entry key, each with the token of the action that holds it. */
+  const [actionBusy, setActionBusy] = useState<Readonly<Record<string, number>>>({})
+  const lastAction = useRef(0)
   const [rowError, setRowError] = useState<Readonly<Record<string, string>>>({})
   const [rowNote, setRowNote] = useState<Readonly<Record<string, string>>>({})
   const [confirmKey, setConfirmKey] = useState<string | undefined>(undefined)
@@ -93,17 +95,31 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
     }
   }
 
+  /**
+   * Mark the row `key` busy and return the function that frees it. The row is
+   * freed only while this action still holds it, so a newer action in the
+   * same row, started during this one's reload, stays busy.
+   */
+  const startAction = (key: string): () => void => {
+    const token = ++lastAction.current
+    setActionBusy(rest => ({ ...rest, [key]: token }))
+    return () => { setActionBusy(rest => rest[key] === token ? without(rest, key) : rest) }
+  }
+
   const install = async (entry: IndexEntryView, force: boolean): Promise<void> => {
     const key = entryKey(entry)
     setRemoveConfirmKey(undefined)
-    setActionBusy(key)
+    const free = startAction(key)
     setRowError(rest => without(rest, key))
     try {
       const result = await call('index-install', { ...target(), source: entry.source, kind: entry.kind, name: entry.name, force })
       if (result.note !== undefined) setRowNote(rest => ({ ...rest, [key]: result.note as string }))
       else setRowNote(rest => without(rest, key))
-      setConfirmKey(undefined)
       setView(await call('index-state', target()))
+      // Close the confirmation and free the row in the same render, before the slower page reload,
+      // so focus lands on the row's own controls as they are now.
+      setConfirmKey(undefined)
+      free()
       await onChanged()
     } catch (failure) {
       if (failure instanceof CallError && REPLACE_CODES.some(code => failure.code.endsWith(code))) {
@@ -114,26 +130,28 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
         setRowError(rest => ({ ...rest, [key]: messageOf(failure) }))
       }
     } finally {
-      setActionBusy(undefined)
+      free()
     }
   }
 
   const remove = async (entry: IndexEntryView, path: string): Promise<void> => {
     const key = entryKey(entry)
-    setActionBusy(key)
+    const free = startAction(key)
     setRowError(rest => without(rest, key))
     try {
       const { movedTo } = await call('remove', { ...target(), path })
       if (movedTo !== undefined) setRowNote(rest => ({ ...rest, [key]: t('movedToDshTrash', { name: entry.name, path: movedTo }) }))
       else setRowNote(rest => without(rest, key))
+      setView(await call('index-state', target()))
+      // As in install(): the row is free again when its confirmation closes.
       setRemoveConfirmKey(undefined)
       setConfirmKey(undefined)
-      setView(await call('index-state', target()))
+      free()
       await onChanged()
     } catch (failure) {
       setRowError(rest => ({ ...rest, [key]: messageOf(failure) }))
     } finally {
-      setActionBusy(undefined)
+      free()
     }
   }
 
@@ -205,17 +223,20 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
                       {sourceBusy === source.source ? t('loading') : t('catalogRefresh')}
                     </button>
                     <button type="button" className={css.btn} data-tone="danger" aria-label={t('catalogRemove')} title={t('catalogRemove')} disabled={sourceBusy !== undefined} onClick={() => { setRemovingSource(source.source) }}>
-                      <TrashGlyph />
+                      <TrashIcon />
                     </button>
                   </div>
                 </div>
                 {removingSource === source.source
                   ? (
-                    <div className={css.confirm}>
-                      {t('catalogRemoveConfirm')}
-                      <button type="button" className={css.btn} data-tone="outline" onClick={() => { setRemovingSource(undefined) }}>{t('cancel')}</button>
-                      <button type="button" className={css.btn} data-tone="dangerText" disabled={sourceBusy !== undefined} onClick={() => { void removeSource(source.source) }}>{t('catalogRemove')}</button>
-                    </div>
+                    <Confirm
+                      t={t}
+                      message={t('catalogRemoveConfirm')}
+                      action={t('catalogRemove')}
+                      busy={sourceBusy !== undefined}
+                      onCancel={() => { setRemovingSource(undefined) }}
+                      onConfirm={() => { void removeSource(source.source) }}
+                    />
                   )
                   : null}
               </div>
@@ -272,7 +293,7 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
                     entry={entry}
                     level={currentLevel}
                     sourceName={id => sourceTitles.get(id) ?? id}
-                    busy={actionBusy === entryKey(entry)}
+                    busy={actionBusy[entryKey(entry)] !== undefined}
                     confirming={confirmKey === entryKey(entry)}
                     confirmingRemove={removeConfirmKey === entryKey(entry)}
                     error={rowError[entryKey(entry)]}
@@ -365,29 +386,26 @@ function EntryRow({
                 disabled={busy}
                 onClick={onRemoveConfirm}
               >
-                <TrashGlyph />
+                <TrashIcon />
               </button>
             )}
         </div>
       </div>
       {confirming
         ? (
-          <div className={css.confirm}>
-            {replaceMessage(t, here, sourceName)}
-            <button type="button" className={css.btn} data-tone="outline" onClick={onCancel}>{t('cancel')}</button>
-            <button type="button" className={css.btn} data-tone="dangerText" disabled={busy} onClick={() => { onInstall(true) }}>
-              {foreign || unmanaged ? t('catalogReplaceCopy') : t('catalogReplace')}
-            </button>
-          </div>
+          <Confirm
+            t={t}
+            message={replaceMessage(t, here, sourceName)}
+            action={foreign || unmanaged ? t('catalogReplaceCopy') : t('catalogReplace')}
+            busy={busy}
+            onCancel={onCancel}
+            onConfirm={() => { onInstall(true) }}
+          />
         )
         : null}
       {confirmingRemove
         ? (
-          <div className={css.confirm}>
-            {t('confirmDelete')}
-            <button type="button" className={css.btn} data-tone="outline" onClick={onRemoveCancel}>{t('cancel')}</button>
-            <button type="button" className={css.btn} data-tone="dangerText" disabled={busy} onClick={onRemove}>{t('confirm')}</button>
-          </div>
+          <Confirm t={t} message={t('confirmDelete')} action={t('confirm')} busy={busy} onCancel={onRemoveCancel} onConfirm={onRemove} />
         )
         : null}
     </div>
@@ -447,18 +465,8 @@ function versionTag(version: string): string {
   return /^\d/.test(version) ? `v${version}` : version
 }
 
-function without(record: Readonly<Record<string, string>>, key: string): Record<string, string> {
+function without<V>(record: Readonly<Record<string, V>>, key: string): Record<string, V> {
   const next = { ...record }
   delete next[key]
   return next
 }
-
-/** A small trash glyph, matching the page's other icon buttons. */
-function TrashGlyph(): ReactNode {
-  return (
-    <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M2.5 4.5h11M6.5 4.5V3h3v1.5M4 4.5l.7 8.6a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9l.7-8.6M6.7 7v4.5M9.3 7v4.5" />
-    </svg>
-  )
-}
-
