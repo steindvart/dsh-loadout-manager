@@ -8,7 +8,6 @@ import { call, messageOf, stored } from './api.ts'
 import { CatalogPanel } from './catalog.tsx'
 import { ChevronIcon, ScopeIcon, type T } from './controls.tsx'
 import { countOf, KINDS, Sections, Tabs, type Scope } from './items.tsx'
-import { isSettling } from './mcp.tsx'
 import css from './Loadout.module.css'
 
 const SCOPE_KEY = 'dsh-loadout-manager.scope'
@@ -58,14 +57,6 @@ export function LoadoutPage({ t, useWorkspaces = noWorkspaces }: LoadoutPageProp
   // reload() sets state only after the awaited request, so the effect does not render in a cascade.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void reload() }, [reload])
-
-  // MCP servers connect in the background: re-read while any of them is still settling.
-  const settling = subpage === 'loadout' && kind?.id === 'mcp' && (data?.value.global.mcp ?? []).some(isSettling)
-  useEffect(() => {
-    if (!settling) return undefined
-    const timer = window.setInterval(() => { void reload() }, 2000)
-    return () => { window.clearInterval(timer) }
-  }, [settling, reload])
 
   const pickScope = (value: string): void => {
     setChosenScope(value)

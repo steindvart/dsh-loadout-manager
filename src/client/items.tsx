@@ -53,16 +53,6 @@ export const KINDS: readonly Kind[] = [
       { kind: 'rule', title: t('rules'), items: group.rules, empty: t('noRules', { path: rulesHint }) },
     ],
   },
-  {
-    id: 'mcp',
-    label: 'mcpTab',
-    sections: (t, group, { level, loadoutPath }) => [{
-      kind: 'mcp',
-      items: group.mcp ?? [],
-      note: level === 'global' ? t('mcpNoteGlobal') : t('mcpNoteProject', { path: loadoutPath }),
-      empty: group.mcp === undefined ? t('mcpUnavailable') : t('noMcp'),
-    }],
-  },
 ]
 
 export function countOf(kind: Kind, group: LevelView): number {

@@ -180,13 +180,13 @@ test('the page switches tabs and scope and asks the Host for the chosen workspac
 
   await act(async () => { root.render(React.createElement(Page!, { t, useWorkspaces: (select: (s: { items: typeof workspaces }) => unknown) => select({ items: workspaces }) })) })
   await settle()
-  assert.deepEqual(tabs(), ['Skills1*', 'Instructions2', 'MCP2'])
+  assert.deepEqual(tabs(), ['Skills1*', 'Instructions2'], 'DSH 0.2.2-rc.1 has no MCP manager, so there is no MCP tab')
   assert.deepEqual(names(), ['~/.agents/skills'])
   const version = document.querySelector('[title="Version 3.0.0"]')
   assert.equal(version?.textContent, 'v3.0.0', 'the skill row shows its frontmatter version')
 
   await act(async () => { (document.getElementById('dshlo-tab-rules') as HTMLButtonElement).click() })
-  assert.deepEqual(tabs(), ['Skills1', 'Instructions2*', 'MCP2'])
+  assert.deepEqual(tabs(), ['Skills1', 'Instructions2*'])
   assert.deepEqual([...document.querySelectorAll('h2')].map(h => h.textContent), ['Instruction files', 'Rules'])
   assert.ok(document.body.textContent?.includes('Always loaded'))
 
@@ -200,25 +200,6 @@ test('the page switches tabs and scope and asks the Host for the chosen workspac
   assert.equal(window.localStorage.getItem('dsh-loadout-manager.scope'), '/work/repo')
   assert.ok(document.body.textContent?.includes('/work/repo/.agents/loadout.json'))
 
-  await act(async () => { (document.getElementById('dshlo-tab-mcp') as HTMLButtonElement).click() })
-  const text = () => document.body.textContent ?? ''
-  assert.deepEqual(names(), ['Profile servers', 'From plugins'])
-  assert.ok(text().includes('Connected, tools: 2') && text().includes('ECONNREFUSED'))
-  assert.ok(text().includes('hides or shows a server\'s tools for agents in this workspace'), 'the workspace note explains hiding')
-  const button = (label: string) => [...document.querySelectorAll('button')].find(b => b.textContent === label)!
-  await act(async () => { button('Tools (2)').click() })
-  assert.ok(text().includes('echo') && text().includes('Add numbers'))
-  await act(async () => { button('Check').click() })
-  await settle()
-  assert.ok(text().includes('mcp-servers/everything 1.0.0 answered in 120 ms, tools: 2'))
-  const switches = [...document.querySelectorAll('[role=switch]')] as HTMLButtonElement[]
-  assert.equal(switches.length, 2)
-  await act(async () => { switches[0]!.click() })
-  await settle()
-  assert.deepEqual(calls.filter(([op]) => op.startsWith('mcp-')), [
-    ['mcp-probe', { name: 'everything' }],
-    ['mcp-set', { workspacePath: '/work/repo', name: 'everything', enabled: false }],
-  ])
   await act(async () => { root.unmount() })
 })
 
@@ -259,7 +240,7 @@ test('the catalog subpage lists indexed skills and installs one into the current
   assert.equal(document.querySelectorAll('[role=tab]').length, 0, 'the catalog subpage has no kind tabs')
   await act(async () => { (document.getElementById('dshlo-back') as HTMLButtonElement).click() })
   await settle()
-  assert.equal(document.querySelectorAll('[role=tab]').length, 3, 'Back returns to the loadout tabs')
+  assert.equal(document.querySelectorAll('[role=tab]').length, 2, 'Back returns to the loadout tabs')
   await act(async () => { root.unmount() })
 })
 
@@ -337,7 +318,7 @@ test('a skill deleted without the system trash leaves a notice with its new path
   const notice = `The system trash is unavailable, so tdd was moved to ${movedTo}.`
   assert.equal(document.querySelector('[role="status"]')?.textContent?.includes(notice), true, 'the notice outlives the deleted row')
 
-  await act(async () => { (document.getElementById('dshlo-tab-mcp') as HTMLButtonElement).click() })
+  await act(async () => { (document.getElementById('dshlo-tab-rules') as HTMLButtonElement).click() })
   assert.equal(text().includes(notice), false, 'another tab does not show it')
   await act(async () => { (document.getElementById('dshlo-tab-skills') as HTMLButtonElement).click() })
   assert.equal(text().includes(notice), true)
