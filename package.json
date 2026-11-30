@@ -1,7 +1,7 @@
 {
   "name": "dsh-loadout-manager",
-  "version": "1.3.0",
-  "description": "Shows skills and MCP servers globally and per project, manages them, installs skills and rules from indexes, and adds rules to the agent context next to AGENTS.md.",
+  "version": "1.3.0-dsh-rc1.0",
+  "description": "Shows skills globally and per project, manages them, installs skills and rules from indexes, and adds rules to the agent context next to AGENTS.md.",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -42,7 +42,10 @@
   ],
   "engines": {
     "node": ">=24",
-    "dsh": ">=0.2.2-rc.2 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.2.2-rc.2"
+  },
+  "publishConfig": {
+    "tag": "dsh-rc1"
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\" && tsdown",
