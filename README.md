@@ -2,9 +2,9 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-loadout-manager)](https://www.npmjs.com/package/dsh-loadout-manager)
 
-English | [Русский](https://github.com/steindvart/dsh-loadout-manager/blob/main/README_RU.md) | [中文](https://github.com/steindvart/dsh-loadout-manager/blob/main/README_ZH.md)
+English | [Русский](https://github.com/steindvart/dsh-loadout-manager/blob/dsh-rc1/README_RU.md) | [中文](https://github.com/steindvart/dsh-loadout-manager/blob/dsh-rc1/README_ZH.md)
 
-A plugin for DeepSeek Harness (DSH). Stock DSH has no single page that shows which skills and MCP servers are available globally and in a given project, and it has no rules mechanism. Loadout Manager adds both: it shows skills and MCP servers by level, lets you manage them, adds rules to the agent context next to AGENTS.md, and installs skills and rules from indexes you configure.
+A plugin for DeepSeek Harness (DSH). Stock DSH has no single page that shows which skills are available globally and in a given project, and it has no rules mechanism. Loadout Manager adds both: it shows skills by level, lets you manage them, adds rules to the agent context next to AGENTS.md, and installs skills and rules from indexes you configure.
 
 ![The Loadout Manager page: the Skills tab in the Global scope, with an On, Manual, or Off switch for each skill](assets/main-window.png)
 
@@ -12,7 +12,7 @@ A plugin for DeepSeek Harness (DSH). Stock DSH has no single page that shows whi
 
 ### Overview by level
 
-Loadout Manager appears in the left sidebar. At the top of the page you pick a scope: Global or one of your workspaces. The Skills, Instructions, and MCP tabs show everything the agent gets in that scope, including the AGENTS.md and CLAUDE.md files DSH loads on its own. The Catalog page opens from the header and is covered below. Any file opens right in its row.
+Loadout Manager appears in the left sidebar. At the top of the page you pick a scope: Global or one of your workspaces. The Skills and Instructions tabs show everything the agent gets in that scope, including the AGENTS.md and CLAUDE.md files DSH loads on its own. The Catalog page opens from the header and is covered below. Any file opens right in its row.
 
 ### Skill management
 
@@ -77,13 +77,9 @@ On the page you search across all sources, install an entry into the chosen scop
 
 [docs/indexes.md](https://github.com/steindvart/dsh-loadout-manager/blob/main/docs/indexes.md) covers sources, both index formats, and HTTP archives; [docs/catalog.md](https://github.com/steindvart/dsh-loadout-manager/blob/main/docs/catalog.md) covers installs, updates, and replacements.
 
-### MCP management
-
-In Global the switch turns a server on or off in the DSH profile. In a workspace it hides the server's tools from that project's agents while the server keeps running. The Check button makes a trial connection to the server and lists its tools, even when the server is off.
-
 ### Managing from the chat
 
-The plugin gives the agent a `loadout` tool, so you can change settings right in the conversation: for example, ask it to "turn off the omarchy skill in this project" or "which rules are on right now?". The agent can show the states of skills, rules, and MCP servers and switch them one at a time. It can also search the catalog with `action: "search"`, but installation stays on the page. Files cannot be deleted from the chat, only on the page.
+The plugin gives the agent a `loadout` tool, so you can change settings right in the conversation: for example, ask it to "turn off the omarchy skill in this project" or "which rules are on right now?". The agent can show the states of skills and rules and switch them one at a time. It can also search the catalog with `action: "search"`, but installation stays on the page. Files cannot be deleted from the chat, only on the page.
 
 ## Where settings are stored
 
@@ -92,20 +88,21 @@ States are written to `~/.agents/loadout.json` for the global level and to `<pro
 ```json
 {
   "skills": { "omarchy": "off", "tdd": "manual" },
-  "rules": { "dsh/russian-docs": false },
-  "mcp": { "github": false }
+  "rules": { "dsh/russian-docs": false }
 }
 ```
 
 ## Installation
 
-The plugin supports DSH 0.2.2-rc.2 and later 0.2.x versions; it is tested on 0.2.2-rc.2. In DSH, open Plugins → Add plugin and enter the npm package name `dsh-loadout-manager`. From the DSH command line:
+This build is for DSH 0.2.2-rc.1 only. That version has no MCP server manager, so the build has no MCP tab, and the `loadout` tool does not switch MCP servers. For DSH 0.2.2-rc.2 and later, install the main version: `dsh-loadout-manager` without a tag.
+
+The build is published on npm under the `dsh-rc1` tag. In DSH, open Plugins → Add plugin and enter `dsh-loadout-manager@dsh-rc1`. From the DSH command line:
 
 ```sh
-dsh plugin --profile <profile> add dsh-loadout-manager
+dsh plugin --profile <profile> add dsh-loadout-manager@dsh-rc1
 ```
 
-The same form also accepts the repository's Git URL or a local checkout. The built `lib/` is committed to the repository, so there is nothing to build after cloning.
+The same form also accepts the repository's Git URL with the `dsh-rc1` branch, such as `github:steindvart/dsh-loadout-manager#dsh-rc1`, or a local checkout of that branch. The built `lib/` is committed to the repository, so there is nothing to build after cloning.
 
 The `maxBytes` option in the plugin config limits the size of one rules message: 65536 bytes by default, and `0` turns rules off.
 

@@ -2,9 +2,9 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-loadout-manager)](https://www.npmjs.com/package/dsh-loadout-manager)
 
-[English](https://github.com/steindvart/dsh-loadout-manager/blob/main/README.md) | [Русский](https://github.com/steindvart/dsh-loadout-manager/blob/main/README_RU.md) | 中文
+[English](https://github.com/steindvart/dsh-loadout-manager/blob/dsh-rc1/README.md) | [Русский](https://github.com/steindvart/dsh-loadout-manager/blob/dsh-rc1/README_RU.md) | 中文
 
-DeepSeek Harness（DSH）插件。原版 DSH 没有一个页面能同时查看全局和某个项目中可用的技能（skill）与 MCP 服务器，也没有规则（rules）机制。Loadout Manager 补上了这两点：按层级展示技能和 MCP 服务器，提供管理功能，把规则加入智能体上下文，与 AGENTS.md 并列，还可以从配置好的索引安装技能和规则。
+DeepSeek Harness（DSH）插件。原版 DSH 没有一个页面能同时查看全局和某个项目中可用的技能（skill），也没有规则（rules）机制。Loadout Manager 补上了这两点：按层级展示技能，提供管理功能，把规则加入智能体上下文，与 AGENTS.md 并列，还可以从配置好的索引安装技能和规则。
 
 ![Loadout Manager 页面（英文界面）：Global 范围下的 Skills 标签页，每个技能都有 On、Manual、Off 开关](assets/main-window.png)
 
@@ -14,7 +14,7 @@ DeepSeek Harness（DSH）插件。原版 DSH 没有一个页面能同时查看�
 
 ### 按层级查看
 
-左侧边栏会出现 Loadout Manager 入口。在页面顶部选择范围：“全局”或某个工作区。“技能”“指令”和“MCP”三个标签页列出智能体在该范围内获得的全部内容，包括 DSH 自动加载的 AGENTS.md 和 CLAUDE.md。目录页面从页头打开。任何文件都可以直接在所在行中展开查看。
+左侧边栏会出现 Loadout Manager 入口。在页面顶部选择范围：“全局”或某个工作区。“技能”和“指令”两个标签页列出智能体在该范围内获得的全部内容，包括 DSH 自动加载的 AGENTS.md 和 CLAUDE.md。目录页面从页头打开。任何文件都可以直接在所在行中展开查看。
 
 ### 技能管理
 
@@ -79,13 +79,9 @@ DeepSeek Harness（DSH）插件。原版 DSH 没有一个页面能同时查看�
 
 来源、两种索引格式和 HTTP 归档见 [docs/indexes.md](https://github.com/steindvart/dsh-loadout-manager/blob/main/docs/indexes.md)，安装、更新和替换规则见 [docs/catalog.md](https://github.com/steindvart/dsh-loadout-manager/blob/main/docs/catalog.md)。
 
-### MCP 管理
-
-在“全局”中，开关会在 DSH 配置中启用或停用服务器。在工作区中，开关会对该项目的智能体隐藏服务器的工具，服务器本身继续运行。“检查”按钮会试连服务器并列出其工具，即使服务器已停用也可以。
-
 ### 在对话中管理
 
-插件为智能体提供 `loadout` 工具，因此可以直接在对话中修改设置，例如“在这个项目里停用 omarchy 技能”或“现在启用了哪些规则？”。智能体可以查看技能、规则和 MCP 服务器的状态，并逐个切换，也可以用 `action: "search"` 搜索目录。安装仍在页面上进行，对话中不能删除文件。
+插件为智能体提供 `loadout` 工具，因此可以直接在对话中修改设置，例如“在这个项目里停用 omarchy 技能”或“现在启用了哪些规则？”。智能体可以查看技能和规则的状态，并逐个切换，也可以用 `action: "search"` 搜索目录。安装仍在页面上进行，对话中不能删除文件。
 
 ## 设置保存位置
 
@@ -94,20 +90,21 @@ DeepSeek Harness（DSH）插件。原版 DSH 没有一个页面能同时查看�
 ```json
 {
   "skills": { "omarchy": "off", "tdd": "manual" },
-  "rules": { "dsh/russian-docs": false },
-  "mcp": { "github": false }
+  "rules": { "dsh/russian-docs": false }
 }
 ```
 
 ## 安装
 
-插件支持 DSH 0.2.2-rc.2 及之后的 0.2.x 版本，已在 0.2.2-rc.2 上测试。在 DSH 中打开“插件 → 添加插件”，填入 npm 包名 `dsh-loadout-manager`。也可以使用 DSH 命令行：
+此构建仅适用于 DSH 0.2.2-rc.1。该版本没有 MCP 服务器管理器，因此此构建没有 MCP 标签页，`loadout` 工具也不能切换 MCP 服务器。DSH 0.2.2-rc.2 及之后的版本请安装不带标签的主版本 `dsh-loadout-manager`。
+
+此构建以 `dsh-rc1` 标签发布在 npm 上。在 DSH 中打开“插件 → 添加插件”，填入 `dsh-loadout-manager@dsh-rc1`。也可以使用 DSH 命令行：
 
 ```sh
-dsh plugin --profile <配置名> add dsh-loadout-manager
+dsh plugin --profile <配置名> add dsh-loadout-manager@dsh-rc1
 ```
 
-该表单同样接受仓库的 Git 地址或本地克隆目录。构建好的 `lib/` 已包含在仓库中，克隆后无需再构建。
+该表单同样接受带 `dsh-rc1` 分支的仓库 Git 地址，例如 `github:steindvart/dsh-loadout-manager#dsh-rc1`，或该分支的本地克隆目录。构建好的 `lib/` 已包含在仓库中，克隆后无需再构建。
 
 插件配置中的 `maxBytes` 参数限制单条规则消息的大小：默认 65536 字节，设为 `0` 则停用规则。
 
