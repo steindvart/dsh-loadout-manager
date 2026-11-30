@@ -78,9 +78,12 @@ export function Confirm({ t, message, action, busy, onCancel, onConfirm }: {
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
+  // StrictMode runs the effect below twice; the second run would find Cancel focused, so keep what the first one saw.
+  const openedFrom = useRef<{ opener: Element | null } | undefined>(undefined)
   // A layout effect: its cleanup runs before React detaches the box, so it can still see focus and the row.
   useLayoutEffect(() => {
-    const opener = document.activeElement
+    openedFrom.current ??= { opener: document.activeElement }
+    const { opener } = openedFrom.current
     const node = box.current
     // Shown again without a press in its row, as when a search filter brings the row back, it leaves focus where it is.
     const row = node?.closest(`.${css.row}`) ?? node?.parentElement
@@ -98,6 +101,7 @@ export function Confirm({ t, message, action, busy, onCancel, onConfirm }: {
       className={css.confirm}
       role="alertdialog"
       aria-labelledby={id}
+      aria-describedby={id}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.stopPropagation()
@@ -111,12 +115,15 @@ export function Confirm({ t, message, action, busy, onCancel, onConfirm }: {
   )
 }
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = ['button:not([disabled])', 'input:not([disabled])', 'select:not([disabled])', 'textarea:not([disabled])', 'a[href]', '[tabindex]']
+  .map(selector => `${selector}:not([tabindex="-1"])`)
+  .join(', ')
 
-/** The row holding `box`, then at each level up its next and previous sibling and its parent, nearest first. */
+/** The row holding `box`, then at each level up to the plugin page its next and previous sibling and its parent, nearest first. */
 function placesAround(box: Element): Element[] {
+  const page = box.closest(`.${css.page}`)
   const places: Element[] = []
-  for (let at = box.closest(`.${css.row}`) ?? box.parentElement; at !== null && at !== document.body; at = at.parentElement) {
+  for (let at = box.closest(`.${css.row}`) ?? box.parentElement; at !== null && at !== page && at !== document.body; at = at.parentElement) {
     places.push(at)
     if (at.nextElementSibling !== null) places.push(at.nextElementSibling)
     if (at.previousElementSibling !== null) places.push(at.previousElementSibling)
@@ -128,18 +135,21 @@ function placesAround(box: Element): Element[] {
 function returnFocus(opener: Element | null, places: readonly Element[]): void {
   const active = document.activeElement
   if (active !== null && active !== document.body) return
-  if (opener?.isConnected === true && opener.matches(FOCUSABLE)) {
-    (opener as HTMLElement).focus()
-    return
-  }
+  if (opener?.isConnected === true && opener.matches(FOCUSABLE) && focusFirst([opener])) return
   for (const place of places) {
     if (!place.isConnected) continue
-    const target = place.matches(FOCUSABLE) ? place : place.querySelector(FOCUSABLE)
-    if (target !== null) {
-      (target as HTMLElement).focus()
-      return
-    }
+    const targets = [...place.matches(FOCUSABLE) ? [place] : [], ...place.querySelectorAll(FOCUSABLE)]
+    if (focusFirst(targets)) return
   }
+}
+
+/** Focus the first of `targets` that takes it: a hidden one matches `FOCUSABLE` but refuses focus. */
+function focusFirst(targets: readonly Element[]): boolean {
+  for (const target of targets) {
+    (target as HTMLElement).focus()
+    if (document.activeElement === target) return true
+  }
+  return false
 }
 
 const iconProps = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const

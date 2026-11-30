@@ -388,7 +388,7 @@ test('a locally changed update asks for confirmation before replacing the copy',
 })
 
 /** Render the Loadout Manager page with `index` for the Catalog and return helpers to drive it. */
-async function openPage(index: IndexView = indexView, values: Record<string, unknown> = {}, state: (body: Requests['state']) => StateView = () => ({ global: level('/home/me/.agents') })) {
+async function openPage(index: IndexView = indexView, values: Record<string, unknown> = {}, state: (body: Requests['state']) => StateView = () => ({ global: level('/home/me/.agents') }), { strict = false } = {}) {
   const { window, plugin } = loadBundle()
   window.localStorage.clear()
   const calls = fakeHost(window, state, index, values)
@@ -404,7 +404,8 @@ async function openPage(index: IndexView = indexView, values: Record<string, unk
   const t = (key: keyof typeof en, params?: Record<string, unknown>) => en[key].replace(/\{(\w+)\}/g, (_m, name: string) => String(params?.[name] ?? ''))
   const root = createRoot(document.getElementById('root')!)
   const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
-  await act(async () => { root.render(React.createElement(Page!, { t, useWorkspaces: () => [] })) })
+  const page = React.createElement(Page!, { t, useWorkspaces: () => [] })
+  await act(async () => { root.render(strict ? React.createElement(React.StrictMode, null, page) : page) })
   await settle()
   return {
     calls,
@@ -521,10 +522,15 @@ async function checkConfirmation(page: Awaited<ReturnType<typeof openPage>>, ope
   assert.ok(document.activeElement === opener, 'Cancel returns focus to the opener')
 
   await open()
+  let reachedWindow = 0
+  const onWindowKey = () => { reachedWindow += 1 }
+  window.addEventListener('keydown', onWindowKey)
   await page.act(async () => {
     document.activeElement!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   })
+  window.removeEventListener('keydown', onWindowKey)
   assert.ok(document.querySelector('[role="alertdialog"]') === null, 'Escape closes the confirmation')
+  assert.equal(reachedWindow, 0, 'Escape stops at the confirmation, so the shell does not see it')
   assert.ok(document.activeElement === opener, 'Escape returns focus to the opener')
 }
 
@@ -726,5 +732,28 @@ test('a replace confirmation opened by the Host returns focus to the row on Canc
   await page.act(async () => { page.button('Cancel').click() })
   await page.settle()
   assert.equal(document.activeElement?.textContent, 'Replace', 'focus returns to the row\'s action, now reading Replace')
+  await page.unmount()
+})
+
+test('after a Catalog source is removed, focus moves to the next source', async () => {
+  const other = { source: 'other/repo', kind: 'git' as const, title: 'Other skills', fetchedAt: 1, itemCount: 0 }
+  const index: IndexView = { ...indexView, sources: [...indexView.sources, other] }
+  const page = await openCatalog(index, { 'index-remove-source': { ...index, sources: [other], entries: [] } })
+  const remove = document.querySelector('button[aria-label="Remove"]') as HTMLButtonElement
+  remove.focus()
+  await page.act(async () => { remove.click() })
+  const confirm = page.confirmButton()
+  confirm.focus()
+  await page.act(async () => { confirm.click() })
+  await page.settle()
+  assert.ok(document.querySelector('[role="alertdialog"]') === null, 'the confirmation closed with the source')
+  assert.equal(document.activeElement?.textContent, 'Refresh')
+  assert.ok(rowOf(document.activeElement)?.textContent?.includes('Other skills'), 'focus is in the remaining source row')
+  await page.unmount()
+})
+
+test('under StrictMode Cancel still returns focus to the trash button', async () => {
+  const page = await openPage(indexView, {}, undefined, { strict: true })
+  await checkConfirmation(page, document.querySelector('button[aria-label="Delete"]') as HTMLButtonElement, 'Move to the trash?')
   await page.unmount()
 })

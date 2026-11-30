@@ -134,7 +134,7 @@ function Row({ t, scope, locked, reload, notify, entry }: RowProps & { entry: It
   const target = scope.workspacePath === undefined ? {} : { workspacePath: scope.workspacePath }
   const { item } = entry
 
-  /** Run `operation`, then reload; true when both succeed. */
+  /** Run `operation`, then reload; true when the operation succeeded (`reload` reports its own errors). */
   const run = useCallback(async (operation: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true)
     setError(undefined)
