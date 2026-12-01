@@ -1,6 +1,10 @@
 # Loadout Manager
 
-[![npm](https://img.shields.io/npm/v/dsh-loadout-manager)](https://www.npmjs.com/package/dsh-loadout-manager)
+[![npm version](https://img.shields.io/npm/v/dsh-loadout-manager?style=flat-square&labelColor=1F2328&color=2DA44E&logo=npm&logoColor=white)](https://www.npmjs.com/package/dsh-loadout-manager)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-loadout-manager?style=flat-square&labelColor=1F2328&logo=npm&logoColor=white)](https://www.npmjs.com/package/dsh-loadout-manager)
+[![CI status](https://img.shields.io/github/actions/workflow/status/steindvart/dsh-loadout-manager/ci.yml?branch=main&style=flat-square&label=ci&labelColor=1F2328)](https://github.com/steindvart/dsh-loadout-manager/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/npm/l/dsh-loadout-manager?style=flat-square&labelColor=1F2328&color=blue)](https://github.com/steindvart/dsh-loadout-manager/blob/main/LICENSE)
+![dsh >=0.2.2-rc.2 <0.3.0](https://img.shields.io/badge/dsh-%3E%3D0.2.2--rc.2%20%3C0.3.0-38BDF8?style=flat-square&labelColor=1F2328)
 
 [English](https://github.com/steindvart/dsh-loadout-manager/blob/main/README.md) | Русский | [中文](https://github.com/steindvart/dsh-loadout-manager/blob/main/README_ZH.md)
 
