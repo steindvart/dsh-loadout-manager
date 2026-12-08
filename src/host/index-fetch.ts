@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gunzip } from 'node:zlib'
 import { messageOf } from './errors.ts'
+import { git } from './git.ts'
 import { INDEX_FILE, parseIndexDocument, relativePath, type IndexSkillEntry, type NpmPin } from './index-doc.ts'
 import type { IndexSource } from './index-sources.ts'
 import {
@@ -24,8 +25,8 @@ import {
 
 const INDEX_TIMEOUT_MS = 15_000
 const DOWNLOAD_TIMEOUT_MS = 30_000
-const GIT_TIMEOUT_MS = 60_000
-const GIT_MAX_BUFFER = 16 * 1024 * 1024
+const TOOL_TIMEOUT_MS = 60_000
+const TOOL_MAX_BUFFER = 16 * 1024 * 1024
 const ARCHIVE_EXTENSIONS = ['.tar.gz', '.tgz', '.zip']
 /** A tar stream adds headers and padding to the files it holds; this leaves room for them. */
 const MAX_TAR_BYTES = MAX_SKILL_BYTES + 4 * 1024 * 1024
@@ -499,53 +500,9 @@ function finalUrl(response: Response, requested: string): string {
   return response.url === '' ? requested : response.url
 }
 
-function git(args: readonly string[], cwd?: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile('git', [
-      '-c', 'core.hooksPath=/dev/null',
-      '-c', 'core.fsmonitor=false',
-      '-c', 'submodule.recurse=false',
-      '-c', 'gc.auto=0',
-      '-c', 'protocol.allow=never',
-      '-c', 'protocol.https.allow=always',
-      '-c', 'protocol.http.allow=always',
-      '-c', 'protocol.ssh.allow=always',
-      ...args,
-    ], {
-      cwd,
-      timeout: GIT_TIMEOUT_MS,
-      maxBuffer: GIT_MAX_BUFFER,
-      env: gitEnv(),
-    }, (error, stdout, stderr) => {
-      if (error !== null) {
-        const code = (error as NodeJS.ErrnoException).code
-        reject(new Error(code === 'ENOENT' ? 'git is not installed' : `git ${args[0] ?? ''} failed: ${stderr.trim() || error.message}`))
-        return
-      }
-      resolve(stdout)
-    })
-  })
-}
-
-/** Git without inherited repository overrides, prompts, or LFS downloads. */
-function gitEnv(): NodeJS.ProcessEnv {
-  const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([name]) => !name.startsWith('GIT_') || name === 'GIT_SSH' || name === 'GIT_SSH_COMMAND'))
-  return {
-    ...env,
-    GIT_TERMINAL_PROMPT: '0',
-    GIT_ASKPASS: '',
-    SSH_ASKPASS: '',
-    GIT_SSH_COMMAND: env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
-    GIT_LFS_SKIP_SMUDGE: '1',
-    GIT_LITERAL_PATHSPECS: '1',
-    LC_ALL: 'C',
-  }
-}
-
 function runTool(command: string, args: readonly string[], signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(command, args, { timeout: GIT_TIMEOUT_MS, signal, maxBuffer: GIT_MAX_BUFFER }, (error, stdout, stderr) => {
+    execFile(command, args, { timeout: TOOL_TIMEOUT_MS, signal, maxBuffer: TOOL_MAX_BUFFER }, (error, stdout, stderr) => {
       if (error === null) {
         resolve(stdout)
         return
