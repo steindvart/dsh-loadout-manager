@@ -6,9 +6,10 @@ import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
 import type { StateView } from '../shared/api.ts'
 import { call, messageOf, stored } from './api.ts'
 import { CatalogPanel } from './catalog.tsx'
-import { ChevronIcon, ScopeIcon, type T } from './controls.tsx'
+import { ChevronIcon, GearIcon, ScopeIcon, type T } from './controls.tsx'
 import { countOf, KINDS, Sections, Tabs, type Scope } from './items.tsx'
 import { isSettling } from './mcp.tsx'
+import type { OpenSettings } from './plugin-settings.ts'
 import css from './Loadout.module.css'
 
 const SCOPE_KEY = 'dsh-loadout-manager.scope'
@@ -22,19 +23,23 @@ export interface LoadoutPageProps {
   t: T
   /** Standard slot prop: the registered workspaces. Absent in shells without the workspace controller. */
   useWorkspaces?: SnapshotSelectorHook<WorkspaceSnapshot>
+  /** Injected hook: opens this plugin's details on the Plugins page; `undefined` hides the settings button. */
+  useOpenSettings?: () => OpenSettings | undefined
 }
 
 type Workspace = WorkspaceSnapshot['items'][number]
 
 const noWorkspaces: SnapshotSelectorHook<WorkspaceSnapshot> = selector => selector({ items: [] } as unknown as WorkspaceSnapshot)
+const noSettings = (): OpenSettings | undefined => undefined
 
 /** Workspace title, with the path only when another workspace shares the title. */
 function optionLabel(item: Workspace, all: readonly Workspace[]): string {
   return all.filter(other => other.title === item.title).length > 1 ? `${item.title} – ${item.path}` : item.title
 }
 
-export function LoadoutPage({ t, useWorkspaces = noWorkspaces }: LoadoutPageProps): ReactNode {
+export function LoadoutPage({ t, useWorkspaces = noWorkspaces, useOpenSettings = noSettings }: LoadoutPageProps): ReactNode {
   const workspaces = useWorkspaces(snapshot => snapshot.items)
+  const openSettings = useOpenSettings()
   const [chosenScope, setChosenScope] = useState(() => stored.read(SCOPE_KEY) ?? GLOBAL)
   const scopeValue = chosenScope !== GLOBAL && workspaces.some(item => item.path === chosenScope) ? chosenScope : GLOBAL
   const workspacePath = scopeValue === GLOBAL ? undefined : scopeValue
@@ -145,6 +150,13 @@ export function LoadoutPage({ t, useWorkspaces = noWorkspaces }: LoadoutPageProp
               ? <button type="button" id="dshlo-back" className={css.btn} data-tone="outline" onClick={() => { setSubpage('loadout') }}>{t('back')}</button>
               : <button type="button" id="dshlo-open-catalog" className={css.btn} data-tone="outline" onClick={() => { setSubpage('catalog') }}>{t('catalogTab')}</button>}
             {scopePicker}
+            {openSettings === undefined
+              ? null
+              : (
+                <button type="button" id="dshlo-plugin-settings" className={css.btn} data-tone="icon" aria-label={t('pluginSettings')} title={t('pluginSettings')} onClick={openSettings}>
+                  <GearIcon />
+                </button>
+              )}
           </div>
           {catalogOpen ? null : <div className={css.headTabs}><Tabs t={t} value={kind?.id ?? ''} counts={counts} onChange={pickTab} /></div>}
         </div>

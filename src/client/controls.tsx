@@ -184,6 +184,16 @@ export function ScopeIcon({ global }: { global: boolean }): ReactNode {
     )
 }
 
+/** Gear for the plugin settings button, on the same 16px grid and stroke as the other glyphs. */
+export function GearIcon(): ReactNode {
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" {...iconProps}>
+      <path d="M6.57 3.31 7 1.68h2l.43 1.63.87.36 1.46-.85 1.42 1.42-.85 1.46.36.87 1.63.43v2l-1.63.43-.36.87.85 1.46-1.42 1.42-1.46-.85-.87.36L9 14.32H7l-.43-1.63-.87-.36-1.46.85-1.42-1.42.85-1.46-.36-.87L1.68 9V7l1.63-.43.36-.87-.85-1.46 1.42-1.42 1.46.85.87-.36Z" />
+      <circle cx={8} cy={8} r={2} />
+    </svg>
+  )
+}
+
 export function ChevronIcon(): ReactNode {
   return (
     <svg className={css.chevron} width={12} height={12} viewBox="0 0 12 12" {...iconProps} strokeWidth={1.4}>
