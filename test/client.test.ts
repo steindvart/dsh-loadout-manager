@@ -745,6 +745,50 @@ test('after a Catalog copy is replaced, focus moves to the row\'s trash button',
   await page.unmount()
 })
 
+test('a Catalog install keeps focus on its busy button, then moves it to the row\'s trash button', async () => {
+  const reload = heldState()
+  let answer = (): void => {}
+  const page = await openCatalog(indexView, {
+    'index-install': () => new Promise((resolve) => { answer = () => { resolve(installed('tdd')) } }),
+    'index-state': installedIndex,
+    'state': reload.state,
+  })
+  const install = page.button('Install')
+  install.focus()
+  await page.act(async () => { install.click() })
+  assert.equal(install.getAttribute('aria-disabled'), 'true', 'the busy button is marked busy')
+  assert.equal(install.disabled, false, 'and stays focusable')
+  assert.ok(document.activeElement === install, 'the busy button keeps focus')
+  await page.act(async () => { install.click() })
+  assert.equal(page.calls.filter(([op]) => op === 'index-install').length, 1, 'a second press while busy sends nothing')
+
+  reload.hold()
+  answer()
+  await page.settle()
+  assert.ok(!page.text().includes('Loading…'), 'the button is gone')
+  assert.equal(document.activeElement?.getAttribute('aria-label'), 'Delete')
+  assert.ok(rowOf(document.activeElement)?.textContent?.includes('tdd'), 'focus stays in the same row while the page reloads')
+  reload.release()
+  await page.settle()
+  assert.equal(document.activeElement?.getAttribute('aria-label'), 'Delete', 'and after it')
+  await page.unmount()
+})
+
+test('after a Catalog update, focus moves to the row\'s trash button', async () => {
+  const page = await openCatalog({
+    ...installedIndex,
+    entries: [{ ...installedIndex.entries[0]!, installs: [{ ...installedIndex.entries[0]!.installs[0]!, updateAvailable: true }] }],
+  }, { 'index-state': installedIndex })
+  const update = page.button('Update')
+  update.focus()
+  await page.act(async () => { update.click() })
+  await page.settle()
+  assert.ok(page.text().includes('Installed'), 'the Update button gave way to the Installed label')
+  assert.equal(document.activeElement?.getAttribute('aria-label'), 'Delete')
+  assert.ok(rowOf(document.activeElement)?.textContent?.includes('tdd'))
+  await page.unmount()
+})
+
 test('a confirmation shown again by the search filter leaves focus in the search field', async () => {
   const page = await openCatalog(installedIndex)
   const trash = document.querySelector('button[aria-label="Delete"]') as HTMLButtonElement
@@ -791,15 +835,15 @@ test('a second install in the same row keeps it busy while the first one finishe
   reload.hold()
   await page.act(async () => { catalogRow('Test first').action!.click() })
   await page.settle()
-  assert.equal(catalogRow('Test first').action?.disabled, false, 'the row is free while the page reloads')
+  assert.equal(catalogRow('Test first').action?.getAttribute('aria-disabled'), 'false', 'the row is free while the page reloads')
   await page.act(async () => { catalogRow('Test first').action!.click() })
   assert.equal(installs, 2)
   reload.release()
   await page.settle()
-  assert.equal(catalogRow('Test first').action?.disabled, true, 'the first install does not free the row under the second one')
+  assert.equal(catalogRow('Test first').action?.getAttribute('aria-disabled'), 'true', 'the first install does not free the row under the second one')
   answer()
   await page.settle()
-  assert.equal(catalogRow('Test first').action?.disabled, false)
+  assert.equal(catalogRow('Test first').action?.getAttribute('aria-disabled'), 'false')
   await page.unmount()
 })
 
@@ -813,11 +857,11 @@ test('an action that finishes in one row does not free another row that is still
   await page.act(async () => { catalogRow('Test first').action!.click() })
   await page.act(async () => { catalogRow('Short functions').action!.click() })
   await page.settle()
-  assert.equal(catalogRow('Test first').action?.disabled, true, 'tdd is still installing')
-  assert.equal(catalogRow('Short functions').action?.disabled, false)
+  assert.equal(catalogRow('Test first').action?.getAttribute('aria-disabled'), 'true', 'tdd is still installing')
+  assert.equal(catalogRow('Short functions').action?.getAttribute('aria-disabled'), 'false')
   answer()
   await page.settle()
-  assert.equal(catalogRow('Test first').action?.disabled, false)
+  assert.equal(catalogRow('Test first').action?.getAttribute('aria-disabled'), 'false')
   await page.unmount()
 })
 

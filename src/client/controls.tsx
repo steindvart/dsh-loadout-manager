@@ -1,6 +1,6 @@
 /** Own controls and glyphs (Harness primitives are not importable by plugins). */
 
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { SkillState } from '../shared/api.ts'
 import type { LoadoutKey } from './locale.ts'
 import css from './Loadout.module.css'
@@ -119,6 +119,26 @@ export function Confirm({ t, message, action, busy, onCancel, onConfirm }: {
       <button type="button" className={css.btn} data-tone="dangerText" aria-disabled={busy} onClick={() => { if (!busy) onConfirm() }}>{action}</button>
     </div>
   )
+}
+
+/**
+ * A ref for a control that may leave the page while it holds focus, as when a
+ * finished install replaces its button with a label. Focus then moves the way
+ * a closing confirmation moves it when its opener is gone: to the row, its
+ * neighbours, or what holds them.
+ */
+export function useFocusStaysInRow<E extends Element>(): RefObject<E> {
+  const ref = useRef<E>(null)
+  // A layout effect, as in Confirm: its cleanup still sees the control in the row and holding focus.
+  useLayoutEffect(() => {
+    const node = ref.current
+    return () => {
+      if (node === null || !node.contains(document.activeElement)) return
+      const places = placesAround(node)
+      queueMicrotask(() => { returnFocus(null, places) })
+    }
+  }, [])
+  return ref
 }
 
 const FOCUSABLE = ['button:not([disabled])', 'input:not([disabled])', 'select:not([disabled])', 'textarea:not([disabled])', 'a[href]', '[tabindex]']
