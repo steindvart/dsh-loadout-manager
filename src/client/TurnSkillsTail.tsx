@@ -9,13 +9,13 @@ import type { TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ConversationLocationDataSource } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { LoadoutIcon, type T } from './controls.tsx'
 import { mergeTurnSkills, MODEL_SKILLS, USER_SKILLS } from './turn-skills.ts'
-import { turnSkillsSetting } from './turn-skills-setting.ts'
+import { useTurnSkillsShown } from './turn-skills-setting.ts'
 import css from './Loadout.module.css'
 
 type TurnSkillsTailProps = Pick<TurnTailOwnerProps, 'turn'> & { t: T }
 
 export function TurnSkillsTail({ turn, t }: TurnSkillsTailProps): ReactNode {
-  const shown = useSyncExternalStore(turnSkillsSetting.subscribe, turnSkillsSetting.getSnapshot)
+  const shown = useTurnSkillsShown()
   const user = useSource(turn.data.source(USER_SKILLS))
   const model = useSource(turn.data.source(MODEL_SKILLS))
   if (!shown) return null

@@ -25,7 +25,7 @@ export interface TurnSkill {
 
 export const MODEL_SKILLS = 'dsh-loadout-manager.model-skills'
 export const USER_SKILLS = 'dsh-loadout-manager.user-skills'
-const INVOCATIONS = 'dsh-loadout-manager.skill-invocations'
+const SKILL_INVOCATIONS = 'dsh-loadout-manager.skill-invocations'
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   interface ConversationTurnDataMap {
@@ -69,12 +69,7 @@ const modelSkills: ConversationNodeDefinition<ModelSkillsState> = {
     if (name === undefined || message.isError === true || event.data.error !== undefined) return state
     return state.names.includes(name) ? state : { ...state, names: [...state.names, name] }
   },
-  buildLocationData: (context, scope, previous) => {
-    const state = context.state
-    if (scope !== 'turn' || state === undefined || state.names.length === 0) return null
-    if (previous?.kind === 'turn' && previous.key === MODEL_SKILLS && previous.value === state.names) return previous
-    return { kind: 'turn', turn: state.turn, key: MODEL_SKILLS, value: state.names }
-  },
+  buildLocationData: publishNames(MODEL_SKILLS),
 }
 
 interface InvocationsState {
@@ -85,7 +80,7 @@ interface InvocationsState {
 }
 
 const invocations: ConversationNodeDefinition<InvocationsState> = {
-  kind: INVOCATIONS,
+  kind: SKILL_INVOCATIONS,
   match: (event) => {
     if (event.type !== 'user/message' || event.surfaceOp !== 'append') return null
     return invokedSkill(event.data.source) === undefined ? null : { id: String(event.data.id), role: 'start' }
@@ -95,7 +90,7 @@ const invocations: ConversationNodeDefinition<InvocationsState> = {
     const location = match.location
     const turn = location.kind === 'turn' || location.kind === 'step' ? location.turn.turn : undefined
     if (name === undefined || turn === undefined) return { turn, names: [] }
-    const earlier = reader.previous<InvocationsState>(INVOCATIONS)?.state
+    const earlier = reader.previous<InvocationsState>(SKILL_INVOCATIONS)?.state
     const names = earlier?.turn === turn ? earlier.names : []
     return { turn, names: names.includes(name) ? names : [...names, name] }
   },
@@ -114,16 +109,21 @@ const userSkills: ConversationNodeDefinition<UserSkillsState> = {
   start: (_context, match, reader) => {
     if (match.event.type !== 'turn/end') throw new Error(`${USER_SKILLS} starts at turn/end`)
     const turn = match.event.data.turn
-    const last = reader.previous<InvocationsState>(INVOCATIONS)?.state
+    const last = reader.previous<InvocationsState>(SKILL_INVOCATIONS)?.state
     return { turn, names: last !== undefined && last.turn === turn ? last.names : [] }
   },
   update: context => context.state,
-  buildLocationData: (context, scope, previous) => {
+  buildLocationData: publishNames(USER_SKILLS),
+}
+
+/** Publish a per-turn Context's names as Turn data under its kind, keeping the value while it is unchanged. */
+function publishNames(key: typeof MODEL_SKILLS | typeof USER_SKILLS): NonNullable<ConversationNodeDefinition<{ readonly turn: number, readonly names: readonly string[] }>['buildLocationData']> {
+  return (context, scope, previous) => {
     const state = context.state
     if (scope !== 'turn' || state === undefined || state.names.length === 0) return null
-    if (previous?.kind === 'turn' && previous.key === USER_SKILLS && previous.value === state.names) return previous
-    return { kind: 'turn', turn: state.turn, key: USER_SKILLS, value: state.names }
-  },
+    if (previous?.kind === 'turn' && previous.key === key && previous.value === state.names) return previous
+    return { kind: 'turn', turn: state.turn, key, value: state.names }
+  }
 }
 
 /** Registered with `uiConversation.events.register`, in this order. */
@@ -150,7 +150,7 @@ export function mergeTurnSkills(user: readonly string[] = [], model: readonly st
 function invokedSkill(source: unknown): string | undefined {
   if (typeof source !== 'object' || source === null) return undefined
   const { kind, name } = source as { kind?: unknown, name?: unknown }
-  return kind === 'skill-invocation' && typeof name === 'string' && name.trim() !== '' ? name.trim() : undefined
+  return kind === 'skill-invocation' ? skillName(name) : undefined
 }
 
 function skillArgument(raw: string): string | undefined {
@@ -160,6 +160,9 @@ function skillArgument(raw: string): string | undefined {
   } catch {
     return undefined
   }
-  const name = typeof parsed === 'object' && parsed !== null ? (parsed as { name?: unknown }).name : undefined
-  return typeof name === 'string' && name.trim() !== '' ? name.trim() : undefined
+  return typeof parsed === 'object' && parsed !== null ? skillName((parsed as { name?: unknown }).name) : undefined
+}
+
+function skillName(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
 }

@@ -6,12 +6,12 @@
  * or hides the Turn skills line, a preference of this browser.
  */
 
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { messageOf } from './api.ts'
 import { Switch, type T } from './controls.tsx'
-import { turnSkillsSetting } from './turn-skills-setting.ts'
+import { turnSkillsSetting, useTurnSkillsShown } from './turn-skills-setting.ts'
 import css from './Loadout.module.css'
 
 /** The Plugins page passes the view and, for the page view, the Host form. */
@@ -21,7 +21,7 @@ export function LoadoutConfigPage(props: LoadoutConfigProps): ReactNode {
   const { t } = props
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
-  const turnSkills = useSyncExternalStore(turnSkillsSetting.subscribe, turnSkillsSetting.getSnapshot)
+  const turnSkills = useTurnSkillsShown()
   // A row without its own description falls back to this one-liner.
   if (props.view === 'summary') return t('config.autoUpdate.title')
 

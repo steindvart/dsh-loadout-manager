@@ -20,3 +20,4 @@ The plugin's configuration page on the Plugins page has a "Show the skills each 
 
 - Without the Conversation service (`uiConversation`) the plugin registers nothing for the chat.
 - A click on a name does nothing yet: the Loadout Manager page cannot be opened on a given skill.
+- A history window that starts inside a turn, after its `/name` calls, has no earlier invocation to read back, so that turn shows only the skills the model loaded.

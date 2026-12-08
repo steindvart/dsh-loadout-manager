@@ -4,6 +4,7 @@
  * default. Other tabs follow through the `storage` event.
  */
 
+import { useSyncExternalStore } from 'react'
 import { stored } from './api.ts'
 
 const KEY = 'dsh-loadout-manager.turnSkills'
@@ -40,4 +41,9 @@ export const turnSkillsSetting = {
     stored.write(KEY, shown ? 'on' : 'off')
     notify()
   },
+}
+
+/** Whether the Turn skills line shows; re-renders when the switch changes. */
+export function useTurnSkillsShown(): boolean {
+  return useSyncExternalStore(turnSkillsSetting.subscribe, turnSkillsSetting.getSnapshot)
 }
