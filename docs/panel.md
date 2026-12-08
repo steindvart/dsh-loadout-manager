@@ -2,7 +2,9 @@
 
 The panel is global and not tied to a session. It is a left sidebar item next to Plugins and Automation tasks: the icon and label go into the `sidebar.panellist` slot (`id: 'loadout'`, `order: 20`), the page into the `main` slot with `key: 'loadout'`, in the center column in place of the chat. The layout follows the Plugins page (a column up to 960 px). The page shows one scope at a time. From top to bottom:
 
-The header mirrors the Plugins page and stays in place on scroll: on the left the title, the subtitle, and a line with the scope path and `loadout.json`; on the right the scope picker; the tabs as the last row.
+The header mirrors the Plugins page and stays in place on scroll: on the left the title, the subtitle, and a line with the scope path and `loadout.json`; on the right the scope picker and a gear button; the tabs as the last row.
+
+The gear button opens the plugin's details on the Plugins page, where its configuration page lives, through `pluginNavigation.openBundle` from `dsh-client-ui-plugin-manager`. The service is optional: the client waits for it with `ctx.inject(['pluginNavigation'], ...)`, and the button is shown only while the service is up. It stays on the Catalog subpage next to the scope picker.
 
 ## Scope picker
 
