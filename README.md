@@ -90,6 +90,10 @@ In Global the switch turns a server on or off in the DSH profile. In a workspace
 
 The plugin gives the agent a `loadout` tool, so you can change settings right in the conversation: for example, ask it to "turn off the omarchy skill in this project" or "which rules are on right now?". The agent can show the states of skills, rules, and MCP servers and switch them one at a time. It can also search the catalog with `action: "search"`, but installation stays on the page. Files cannot be deleted from the chat, only on the page.
 
+### Turn skills in the chat
+
+Under each finished turn a Turn skills line lists the skills the turn used: the ones you called as `/name` and the ones the agent loaded on its own. It also shows in a session reopened from history. Turn it off with "Show the skills each turn used" on the plugin's configuration page (Plugins → Loadout Manager); the choice applies to this browser.
+
 ## Where settings are stored
 
 States are written to `~/.agents/loadout.json` for the global level and to `<project>/.agents/loadout.json` for a project. The source list is `~/.agents/loadout-indexes.json`. Provenance of installed copies is kept in `~/.agents/.loadout-manager/installed.json` and `<project>/.agents/.loadout-manager/installed.json`. States and sources are ordinary files that you can commit and share with your team; the provenance records what this machine installed. The plugin does not edit skill or rule files in place: an index update replaces a managed copy, and `loadout.json` only stores switches.

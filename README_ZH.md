@@ -92,6 +92,10 @@ DeepSeek Harness（DSH）插件。原版 DSH 没有一个页面能同时查看�
 
 插件为智能体提供 `loadout` 工具，因此可以直接在对话中修改设置，例如“在这个项目里停用 omarchy 技能”或“现在启用了哪些规则？”。智能体可以查看技能、规则和 MCP 服务器的状态，并逐个切换，也可以用 `action: "search"` 搜索目录。安装仍在页面上进行，对话中不能删除文件。
 
+### 对话中的本回合技能
+
+每个已完成回合下方会显示“本回合技能”一行，列出该回合使用的技能：你通过 `/name` 调用的技能，以及智能体自行加载的技能。从历史记录重新打开的会话中同样可见。可在插件配置页（Plugins → Loadout Manager）用“显示每个回合使用的技能”开关关闭；该选择仅对当前浏览器生效。
+
 ## 设置保存位置
 
 全局状态写入 `~/.agents/loadout.json`，项目状态写入 `<项目>/.agents/loadout.json`。来源列表保存在 `~/.agents/loadout-indexes.json`，已安装副本的来源记录在 `~/.agents/.loadout-manager/installed.json` 和 `<项目>/.agents/.loadout-manager/installed.json`。状态和来源是普通文件，可以提交到仓库并与团队共享；安装记录属于这台机器。插件不会就地编辑技能和规则文件：索引更新会替换受管理的副本，`loadout.json` 只保存开关。
