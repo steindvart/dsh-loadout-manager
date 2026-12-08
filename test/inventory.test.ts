@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { scanInventory, shadowsFor, type Inventory, type ShadowSource, type SkillItem } from '../src/host/inventory.ts'
+import { scanInstructions, scanInventory, shadowsFor, type Inventory, type ShadowSource, type SkillItem } from '../src/host/inventory.ts'
 
 function tree(files: Record<string, string>): string {
   const base = mkdtempSync(join(tmpdir(), 'loadout-'))
@@ -177,21 +178,127 @@ test('lists the instruction files DSH loads: global AGENTS.md, then project cand
   })
   t.after(() => rmSync(base, { recursive: true }))
   const inventory = await scanInventory({ ...homes(base), projectRoot: join(base, 'repo'), workspacePath: join(base, 'repo/pkg/app') })
-  assert.deepEqual(inventory.instructions.map(({ name, level, location, file }) => [name, level, location, file]), [
-    ['AGENTS.md', 'global', 'dsh', join(base, 'dsh/AGENTS.md')],
-    ['AGENTS.md', 'global', 'agents', join(base, 'agents/AGENTS.md')],
-    ['AGENTS.md', 'project', '.', join(base, 'repo/AGENTS.md')],
-    ['CLAUDE.local.md', 'project', '.', join(base, 'repo/CLAUDE.local.md')],
-    ['CLAUDE.md', 'project', 'pkg', join(base, 'repo/pkg/CLAUDE.md')],
-    ['AGENTS.local.md', 'project', 'pkg/app', join(base, 'repo/pkg/app/AGENTS.local.md')],
+  assert.deepEqual(inventory.instructions.map(({ name, level, location, file, loading }) => [name, level, location, file, loading]), [
+    ['AGENTS.md', 'global', 'dsh', join(base, 'dsh/AGENTS.md'), 'always'],
+    ['AGENTS.md', 'global', 'agents', join(base, 'agents/AGENTS.md'), 'always'],
+    ['AGENTS.md', 'project', '.', join(base, 'repo/AGENTS.md'), 'always'],
+    ['CLAUDE.local.md', 'project', '.', join(base, 'repo/CLAUDE.local.md'), 'always'],
+    ['CLAUDE.md', 'project', 'pkg', join(base, 'repo/pkg/CLAUDE.md'), 'always'],
+    ['AGENTS.local.md', 'project', 'pkg/app', join(base, 'repo/pkg/app/AGENTS.local.md'), 'always'],
   ])
 })
 
-test('without a workspace path the project chain is the project root alone', async (t) => {
+test('without a workspace path the chain is the project root alone, and its subfolders load on demand', async (t) => {
   const base = tree({ 'repo/AGENTS.md': 'root', 'repo/sub/AGENTS.md': 'nested' })
   t.after(() => rmSync(base, { recursive: true }))
   const inventory = await scanInventory({ ...homes(base), projectRoot: join(base, 'repo') })
-  assert.deepEqual(inventory.instructions.map(item => item.file), [join(base, 'repo/AGENTS.md')])
+  assert.deepEqual(projectFiles(inventory.instructions), [
+    ['.', 'AGENTS.md', 'always'],
+    ['sub', 'AGENTS.md', 'on-demand'],
+  ])
+})
+
+function git(dir: string, ...args: string[]): void {
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'advice.addEmbeddedRepo=false', ...args], { cwd: dir, stdio: 'ignore' })
+}
+
+function projectFiles(instructions: Inventory['instructions']): Array<[string, string, string]> {
+  return instructions.filter(item => item.level === 'project').map(item => [item.location, item.name, item.loading])
+}
+
+test('lists instruction files below the workspace folder on demand, grouped by folder after the chain', async (t) => {
+  const base = tree({
+    'repo/AGENTS.md': 'root',
+    'repo/.gitignore': 'dist/\n*.local.md\n',
+    'repo/pkg/AGENTS.md': 'workspace',
+    'repo/pkg/zeta/AGENTS.md': 'zeta',
+    'repo/pkg/api/CLAUDE.md': 'api',
+    'repo/pkg/api/AGENTS.local.md': 'ignored file, shown',
+    'repo/pkg/api/src/deep/AGENTS.md': 'deep',
+    'repo/pkg/api-v2/AGENTS.md': 'sibling of api',
+    'repo/pkg/dist/AGENTS.md': 'ignored folder',
+    'repo/pkg/node_modules/dep/AGENTS.md': 'never scanned',
+    'repo/other/AGENTS.md': 'outside the workspace',
+  })
+  t.after(() => rmSync(base, { recursive: true }))
+  const repo = join(base, 'repo')
+  git(repo, 'init', '-q')
+  git(repo, 'add', 'AGENTS.md', 'pkg/AGENTS.md', 'pkg/api/CLAUDE.md')
+  const instructions = await scanInstructions({ ...homes(base), projectRoot: repo, workspacePath: join(repo, 'pkg') })
+  assert.deepEqual(projectFiles(instructions), [
+    ['.', 'AGENTS.md', 'always'],
+    ['pkg', 'AGENTS.md', 'always'],
+    ['pkg/api', 'CLAUDE.md', 'on-demand'],
+    ['pkg/api', 'AGENTS.local.md', 'on-demand'],
+    ['pkg/api/src/deep', 'AGENTS.md', 'on-demand'],
+    ['pkg/api-v2', 'AGENTS.md', 'on-demand'],
+    ['pkg/zeta', 'AGENTS.md', 'on-demand'],
+  ])
+  assert.equal(instructions.find(item => item.location === 'pkg/api/src/deep')?.file, join(repo, 'pkg/api/src/deep/AGENTS.md'))
+})
+
+test('skips a tracked node_modules folder', async (t) => {
+  const base = tree({ 'repo/node_modules/dep/AGENTS.md': 'vendored', 'repo/lib/AGENTS.md': 'lib' })
+  t.after(() => rmSync(base, { recursive: true }))
+  const repo = join(base, 'repo')
+  git(repo, 'init', '-q')
+  git(repo, 'add', '.')
+  assert.deepEqual(projectFiles(await scanInstructions({ ...homes(base), projectRoot: repo })), [['lib', 'AGENTS.md', 'on-demand']])
+})
+
+test('scans nested repositories with their own ignore rules and keeps locations relative to the project root', async (t) => {
+  const base = tree({
+    'repo/a.txt': 'a',
+    'repo/emb/AGENTS.md': 'embedded root',
+    'repo/emb/.gitignore': 'out/\n',
+    'repo/emb/in/AGENTS.md': 'embedded nested',
+    'repo/emb/out/AGENTS.md': 'ignored by the embedded repository',
+    'repo/sub/CLAUDE.md': 'submodule root',
+    'repo/sub/deep/inner/AGENTS.md': 'submodule nested',
+  })
+  t.after(() => rmSync(base, { recursive: true }))
+  const repo = join(base, 'repo')
+  git(join(repo, 'emb'), 'init', '-q')
+  git(join(repo, 'sub'), 'init', '-q')
+  git(join(repo, 'sub'), 'add', '.')
+  git(join(repo, 'sub'), 'commit', '-qm', 'init')
+  git(repo, 'init', '-q')
+  git(repo, 'add', 'a.txt', 'sub')
+  assert.deepEqual(projectFiles(await scanInstructions({ ...homes(base), projectRoot: repo })), [
+    ['emb', 'AGENTS.md', 'on-demand'],
+    ['emb/in', 'AGENTS.md', 'on-demand'],
+    ['sub', 'CLAUDE.md', 'on-demand'],
+    ['sub/deep/inner', 'AGENTS.md', 'on-demand'],
+  ])
+})
+
+test('outside a Git repository walks every folder except .git and node_modules', async (t) => {
+  const base = tree({
+    'repo/build/AGENTS.md': 'no .gitignore applies',
+    'repo/.git/AGENTS.md': 'never scanned',
+    'repo/node_modules/dep/AGENTS.md': 'never scanned',
+    'repo/b/c/CLAUDE.md': 'nested',
+  })
+  t.after(() => rmSync(base, { recursive: true }))
+  assert.deepEqual(projectFiles(await scanInstructions({ ...homes(base), projectRoot: join(base, 'repo') })), [
+    ['b/c', 'CLAUDE.md', 'on-demand'],
+    ['build', 'AGENTS.md', 'on-demand'],
+  ])
+})
+
+test('a repository met by the walk is listed through Git with its own ignore rules', async (t) => {
+  const base = tree({
+    'repo/inner/AGENTS.md': 'inner root',
+    'repo/inner/.gitignore': 'out/\n',
+    'repo/inner/out/AGENTS.md': 'ignored by the inner repository',
+    'repo/inner/src/CLAUDE.md': 'inner nested',
+  })
+  t.after(() => rmSync(base, { recursive: true }))
+  git(join(base, 'repo/inner'), 'init', '-q')
+  assert.deepEqual(projectFiles(await scanInstructions({ ...homes(base), projectRoot: join(base, 'repo') })), [
+    ['inner', 'AGENTS.md', 'on-demand'],
+    ['inner/src', 'CLAUDE.md', 'on-demand'],
+  ])
 })
 
 test('reads the skill version from metadata.version, else from a top-level version', async (t) => {

@@ -13,6 +13,8 @@ export type SkillState = 'on' | 'manual' | 'off'
 export type Level = 'global' | 'project'
 export type SkillSource = 'project-dsh' | 'project-agents' | 'custom' | 'user-dsh' | 'user-agents'
 export type RuleSource = 'dsh' | 'agents' | 'project'
+/** `always`: DSH loads the file into every session; `on-demand`: once the agent touches a file in its folder or below. */
+export type InstructionLoading = 'always' | 'on-demand'
 export type IndexKind = 'skill' | 'rule'
 export type IndexSourceKind = 'git' | 'local' | 'http'
 
@@ -45,12 +47,14 @@ export interface RuleView {
   file: string
 }
 
-/** An instruction file DSH always loads (AGENTS.md and friends); read-only. */
+/** An instruction file DSH loads (AGENTS.md and friends); read-only. */
 export interface InstructionView {
   name: string
   /** `dsh`, `agents`, or the folder relative to the project root (`.` for the root). */
   location: string
   file: string
+  /** `always` for the global files and the chain from the project root down to the workspace; `on-demand` for the folders below it. */
+  loading: InstructionLoading
 }
 
 /** Runtime status of one MCP server, reduced to what the page shows. */
