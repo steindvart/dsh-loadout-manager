@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { IndexEntryView, IndexInstallView, IndexSourceView, IndexView } from '../shared/api.ts'
 import { CallError, call, messageOf } from './api.ts'
-import { Confirm, TrashIcon, type T } from './controls.tsx'
+import { Confirm, TrashIcon, useFocusStaysInRow, type T } from './controls.tsx'
 import css from './Loadout.module.css'
 import type { Scope } from './items.tsx'
 
@@ -368,11 +368,11 @@ function EntryRow({
         </div>
         <div className={css.controls}>
           {foreign || unmanaged
-            ? <button type="button" className={css.btn} data-tone="outline" disabled={busy} onClick={onConfirm}>{busy ? t('loading') : t('catalogReplaceCopy')}</button>
+            ? <RowAction t={t} label={t('catalogReplaceCopy')} busy={busy} onPress={onConfirm} />
             : update
-              ? <button type="button" className={css.btn} data-tone="outline" disabled={busy} onClick={() => { if (here?.modified === true) onConfirm(); else onInstall(false) }}>{busy ? t('loading') : t('catalogUpdate')}</button>
+              ? <RowAction t={t} label={t('catalogUpdate')} busy={busy} onPress={() => { if (here?.modified === true) onConfirm(); else onInstall(false) }} />
               : here === undefined
-                ? <button type="button" className={css.btn} data-tone="outline" disabled={busy} onClick={() => { onInstall(false) }}>{busy ? t('loading') : t('catalogInstall')}</button>
+                ? <RowAction t={t} label={t('catalogInstall')} busy={busy} onPress={() => { onInstall(false) }} />
                 : <span className={css.fixed}>{t('catalogInstalled')}</span>}
           {here === undefined || unmanaged
             ? null
@@ -409,6 +409,20 @@ function EntryRow({
         )
         : null}
     </div>
+  )
+}
+
+/**
+ * The row's Install, Update, or Replace button. While `busy` it stays
+ * focusable but ignores presses; when an install leaves the row without it,
+ * focus moves to a control left in the row, such as the new copy's trash button.
+ */
+function RowAction({ t, label, busy, onPress }: { t: T, label: string, busy: boolean, onPress(): void }): ReactNode {
+  const ref = useFocusStaysInRow<HTMLButtonElement>()
+  return (
+    <button ref={ref} type="button" className={css.btn} data-tone="outline" aria-disabled={busy} onClick={() => { if (!busy) onPress() }}>
+      {busy ? t('loading') : label}
+    </button>
   )
 }
 
