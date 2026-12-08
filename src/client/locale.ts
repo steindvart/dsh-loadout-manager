@@ -136,6 +136,11 @@ export const en = {
   'config.autoUpdate.title': 'Auto-update installed skills and rules',
   'config.autoUpdate.hint': 'Every 30 minutes, refresh the indexes and update the skills and rules installed from them. Local edits and project installs are left alone.',
   'config.saveFailed': 'The change was not saved. Try again.',
+  'config.turnSkills.title': 'Show the skills each turn used',
+  'config.turnSkills.hint': 'A Turn skills line under each finished turn lists the skills the agent loaded and the ones you called as /name. Applies to this browser.',
+  'turnSkills.label': 'Turn skills',
+  'turnSkills.by.model': 'Loaded by the agent',
+  'turnSkills.by.user': 'Called as /name',
 } as const
 
 export type LoadoutKey = keyof typeof en
@@ -268,6 +273,11 @@ export const ru: Record<LoadoutKey, string> = {
   'config.autoUpdate.title': 'Автообновление установленных скиллов и правил',
   'config.autoUpdate.hint': 'Каждые 30 минут перечитывать индексы и обновлять установленные из них скиллы и правила. Локальные правки и проектные установки не трогаются.',
   'config.saveFailed': 'Изменение не сохранено. Попробуйте ещё раз.',
+  'config.turnSkills.title': 'Показывать скиллы хода',
+  'config.turnSkills.hint': 'Под каждым завершённым ходом строка «Скиллы хода» перечисляет скиллы, которые загрузил агент и которые вы вызвали через /name. Действует в этом браузере.',
+  'turnSkills.label': 'Скиллы хода',
+  'turnSkills.by.model': 'Загрузил агент',
+  'turnSkills.by.user': 'Вызван через /name',
 }
 
 export const zh: Record<LoadoutKey, string> = {
@@ -398,6 +408,11 @@ export const zh: Record<LoadoutKey, string> = {
   'config.autoUpdate.title': '自动更新已安装的技能和规则',
   'config.autoUpdate.hint': '每 30 分钟重新读取索引，并更新从中安装的技能和规则。本地修改和项目级安装不会被改动。',
   'config.saveFailed': '更改未保存。请重试。',
+  'config.turnSkills.title': '显示每个回合使用的技能',
+  'config.turnSkills.hint': '在每个已完成回合下方的“本回合技能”一行中，列出智能体加载的技能和你通过 /name 调用的技能。仅对当前浏览器生效。',
+  'turnSkills.label': '本回合技能',
+  'turnSkills.by.model': '由智能体加载',
+  'turnSkills.by.user': '通过 /name 调用',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

@@ -69,7 +69,6 @@ const modelSkills: ConversationNodeDefinition<ModelSkillsState> = {
     if (name === undefined || message.isError === true || event.data.error !== undefined) return state
     return state.names.includes(name) ? state : { ...state, names: [...state.names, name] }
   },
-  publication: () => 'none',
   buildLocationData: (context, scope, previous) => {
     const state = context.state
     if (scope !== 'turn' || state === undefined || state.names.length === 0) return null
@@ -134,10 +133,15 @@ export const turnSkillDefinitions: readonly ConversationNodeDefinitionInput[] = 
   userSkills as unknown as ConversationNodeDefinitionInput,
 ]
 
-/** The skills one turn used, for the Turn skills line: `/name` calls first, then the model's loads, each name once. */
+/** The skills one turn used, for the Turn skills line. */
 export function skillsOfTurn(data: Pick<ConversationLocationDataStore<ConversationTurnDataMap>, 'get'>): TurnSkill[] {
-  const skills: TurnSkill[] = (data.get(USER_SKILLS) ?? []).map(name => ({ name, by: 'user' }))
-  for (const name of data.get(MODEL_SKILLS) ?? []) {
+  return mergeTurnSkills(data.get(USER_SKILLS), data.get(MODEL_SKILLS))
+}
+
+/** `/name` calls first, then the model's loads, each name once. */
+export function mergeTurnSkills(user: readonly string[] = [], model: readonly string[] = []): TurnSkill[] {
+  const skills: TurnSkill[] = user.map(name => ({ name, by: 'user' }))
+  for (const name of model) {
     if (!skills.some(skill => skill.name === name)) skills.push({ name, by: 'model' })
   }
   return skills

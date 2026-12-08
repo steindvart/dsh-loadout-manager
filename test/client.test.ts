@@ -99,6 +99,7 @@ test('apply registers the locale, the main panel, and the sidebar entry', () => 
   const slots: Array<{ name: string, id?: string, key?: string, order?: number, label?: string }> = []
   plugin.apply({
     effect: (f: () => unknown) => f(),
+    inject: () => {},
     locale: { register: (ns: string, locale: string) => { locales.push(`${ns}:${locale}`); return () => {} }, bind: () => (key: string) => key },
     slots: {
       inject: (_name: string, f: () => unknown) => f(),
@@ -120,6 +121,7 @@ test('the plugin configuration page switches autoUpdate through the Host form', 
   let Config: ComponentType<Record<string, unknown>> | undefined
   plugin.apply({
     effect: (f: () => unknown) => f(),
+    inject: () => {},
     locale: { register: () => () => {}, bind: () => (key: string) => key },
     slots: {
       inject: (_n: string, f: () => unknown) => f(),
@@ -163,6 +165,7 @@ test('the page switches tabs and scope and asks the Host for the chosen workspac
   let Page: ComponentType<Record<string, unknown>> | undefined
   plugin.apply({
     effect: (f: () => unknown) => f(),
+    inject: () => {},
     locale: { register: () => () => {}, bind: () => (key: string) => key },
     slots: { inject: (_n: string, f: () => unknown) => f(), register: (o: { name: string }, c: ComponentType<Record<string, unknown>>) => { if (o.name === 'main') Page = c } },
   })
@@ -229,6 +232,7 @@ test('the catalog subpage lists indexed skills and installs one into the current
   let Page: ComponentType<Record<string, unknown>> | undefined
   plugin.apply({
     effect: (f: () => unknown) => f(),
+    inject: () => {},
     locale: { register: () => () => {}, bind: () => (key: string) => key },
     slots: { inject: (_n: string, f: () => unknown) => f(), register: (o: { name: string }, c: ComponentType<Record<string, unknown>>) => { if (o.name === 'main') Page = c } },
   })
@@ -278,6 +282,7 @@ test('the catalog subpage removes an installed copy after confirmation', async (
   let Page: ComponentType<Record<string, unknown>> | undefined
   plugin.apply({
     effect: (f: () => unknown) => f(),
+    inject: () => {},
     locale: { register: () => () => {}, bind: () => (key: string) => key },
     slots: { inject: (_n: string, f: () => unknown) => f(), register: (o: { name: string }, c: ComponentType<Record<string, unknown>>) => { if (o.name === 'main') Page = c } },
   })
@@ -316,6 +321,7 @@ test('a skill deleted without the system trash leaves a notice with its new path
   let Page: ComponentType<Record<string, unknown>> | undefined
   plugin.apply({
     effect: (f: () => unknown) => f(),
+    inject: () => {},
     locale: { register: () => () => {}, bind: () => (key: string) => key },
     slots: { inject: (_n: string, f: () => unknown) => f(), register: (o: { name: string }, c: ComponentType<Record<string, unknown>>) => { if (o.name === 'main') Page = c } },
   })
@@ -361,6 +367,7 @@ test('a locally changed update asks for confirmation before replacing the copy',
   let Page: ComponentType<Record<string, unknown>> | undefined
   plugin.apply({
     effect: (f: () => unknown) => f(),
+    inject: () => {},
     locale: { register: () => () => {}, bind: () => (key: string) => key },
     slots: { inject: (_n: string, f: () => unknown) => f(), register: (o: { name: string }, c: ComponentType<Record<string, unknown>>) => { if (o.name === 'main') Page = c } },
   })
@@ -395,6 +402,7 @@ async function openPage(index: IndexView = indexView, values: Record<string, unk
   let Page: ComponentType<Record<string, unknown>> | undefined
   plugin.apply({
     effect: (f: () => unknown) => f(),
+    inject: () => {},
     locale: { register: () => () => {}, bind: () => (key: string) => key },
     slots: { inject: (_n: string, f: () => unknown) => f(), register: (o: { name: string }, c: ComponentType<Record<string, unknown>>) => { if (o.name === 'main') Page = c } },
   })
@@ -813,4 +821,73 @@ test('under StrictMode Cancel still returns focus to the trash button', async ()
   const page = await openPage(indexView, {}, undefined, { strict: true })
   await checkConfirmation(page, document.querySelector('button[aria-label="Delete"]') as HTMLButtonElement, 'Move to the trash?')
   await page.unmount()
+})
+
+test('with the chat present, apply registers the turn skills Definitions and the Turn skills line, which the configuration page hides', async () => {
+  const { window, plugin } = loadBundle()
+  window.localStorage.clear()
+  const kinds: string[] = []
+  const tails: Array<{ id?: string, order?: number }> = []
+  let Tail: ComponentType<Record<string, unknown>> | undefined
+  let Config: ComponentType<Record<string, unknown>> | undefined
+  const slots = {
+    inject: (_n: string, f: () => unknown) => f(),
+    register: (o: { name: string, id?: string, order?: number }, c: ComponentType<Record<string, unknown>>) => {
+      if (o.name === 'conversation.chat.turnTail') {
+        tails.push({ id: o.id, order: o.order })
+        Tail = c
+      }
+      if (o.name === 'plugins.row.config') Config = c
+    },
+  }
+  plugin.apply({
+    effect: (f: () => unknown) => f(),
+    inject: (deps: string[], callback: (scoped: unknown) => void) => {
+      assert.deepEqual(deps, ['uiConversation'])
+      callback({ effect: (f: () => unknown) => f(), slots, uiConversation: { events: { register: (d: { kind: string }) => { kinds.push(d.kind); return () => {} } } } })
+    },
+    locale: { register: () => () => {}, bind: () => (key: string) => key },
+    slots,
+  })
+  assert.deepEqual(kinds, ['dsh-loadout-manager.model-skills', 'dsh-loadout-manager.skill-invocations', 'dsh-loadout-manager.user-skills'])
+  assert.deepEqual(tails, [{ id: 'dsh-loadout-manager/turn-skills', order: 100 }])
+  assert.ok(Tail && Config)
+
+  const React = require('react') as typeof import('react')
+  const { createRoot } = require('react-dom/client') as typeof import('react-dom/client')
+  const { act } = require('react-dom/test-utils') as { act(callback: () => Promise<void>): Promise<void> }
+  const t = (key: keyof typeof en) => en[key]
+  const turnWith = (values: Record<string, readonly string[]>) => ({
+    turn: 1, status: 'closed', steps: [],
+    data: { source: (key: string) => ({ getSnapshot: () => values[key], subscribe: () => () => {} }) },
+  })
+  const root = createRoot(document.getElementById('root')!)
+  const items = () => [...document.querySelectorAll('[title]')].map(item => `${item.textContent}: ${item.getAttribute('title')}`)
+
+  await act(async () => {
+    root.render(React.createElement(Tail!, {
+      turn: turnWith({ 'dsh-loadout-manager.user-skills': ['create-issue'], 'dsh-loadout-manager.model-skills': ['humanizer', 'create-issue'] }),
+      seq: 10, openFile: () => {}, t,
+    }))
+  })
+  assert.ok(document.body.textContent?.startsWith(en['turnSkills.label']))
+  assert.deepEqual(items(), [`create-issue: ${en['turnSkills.by.user']}`, `humanizer: ${en['turnSkills.by.model']}`])
+
+  const config = document.createElement('div')
+  document.body.append(config)
+  const configRoot = createRoot(config)
+  const form = { state: { status: 'ready' as const, value: { autoUpdate: false }, revision: 1, writable: true }, mutate: async () => true }
+  await act(async () => { configRoot.render(React.createElement(Config!, { view: 'page', form, t })) })
+  const toggle = config.querySelector(`[role=switch][aria-label="${en['config.turnSkills.title']}"]`) as HTMLButtonElement
+  assert.equal(toggle.getAttribute('aria-checked'), 'true', 'the line is on by default')
+  await act(async () => { toggle.click() })
+  assert.equal(toggle.getAttribute('aria-checked'), 'false')
+  assert.equal(document.getElementById('root')!.textContent, '', 'switching it off hides the line at once')
+  assert.equal(window.localStorage.getItem('dsh-loadout-manager.turnSkills'), 'off')
+  await act(async () => { toggle.click() })
+  assert.ok(document.getElementById('root')!.textContent?.includes('humanizer'))
+
+  await act(async () => { root.render(React.createElement(Tail!, { turn: turnWith({}), seq: 11, openFile: () => {}, t })) })
+  assert.equal(document.getElementById('root')!.textContent, '', 'a turn that used no skill has no line')
+  await act(async () => { root.unmount(); configRoot.unmount() })
 })
