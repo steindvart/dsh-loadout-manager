@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { LoadoutIcon, type T } from './controls.tsx'
@@ -18,6 +19,7 @@ import { LoadoutPage } from './LoadoutPage.tsx'
 import { turnSkillDefinitions } from './turn-skills.ts'
 import { TurnSkillsTail } from './TurnSkillsTail.tsx'
 import { en, NS, ru, zh } from './locale.ts'
+import { createSettingsSeat } from './plugin-settings.ts'
 import { PLUGIN_NAME, PLUGIN_SLUG } from '../shared/identity.ts'
 
 /** Sidebar entry id and `main` panel key. */
@@ -32,10 +34,17 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, 'zh', zh), 'dsh-loadout-manager: locale zh')
   const t = ctx.locale.bind(NS) as T
 
+  // The header's settings button opens this bundle on the Plugins page while that page's navigation service is up.
+  const settings = createSettingsSeat()
+  ctx.inject(['pluginNavigation'], inner => {
+    inner.effect(() => settings.provide(() => { inner.pluginNavigation.openBundle(PLUGIN_NAME) }), 'dsh-loadout-manager: settings button')
+  })
+
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
     locale: NS,
+    inject: () => ({ useOpenSettings: settings.useOpenSettings }),
   }, LoadoutPage))
 
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

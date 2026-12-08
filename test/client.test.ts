@@ -116,6 +116,51 @@ test('apply registers the locale, the main panel, and the sidebar entry', () => 
   ])
 })
 
+test('the header gear opens the plugin on the Plugins page while the navigation service is up', async () => {
+  const { plugin } = loadBundle()
+  let main: { inject?: () => Record<string, unknown> } | undefined
+  let Page: ComponentType<Record<string, unknown>> | undefined
+  let withNavigation: ((inner: unknown) => void) | undefined
+  plugin.apply({
+    effect: (f: () => unknown) => f(),
+    inject: (deps: string[], callback: (inner: unknown) => void) => { if (deps.includes('pluginNavigation')) withNavigation = callback },
+    locale: { register: () => () => {}, bind: () => (key: string) => key },
+    slots: {
+      inject: (_n: string, f: () => unknown) => f(),
+      register: (o: { name: string, inject?: () => Record<string, unknown> }, c: ComponentType<Record<string, unknown>>) => { if (o.name === 'main') { main = o; Page = c } },
+    },
+  })
+  assert.ok(Page && main?.inject && withNavigation, 'the page gets an inject face and the plugin waits for pluginNavigation')
+
+  const React = require('react') as typeof import('react')
+  const { createRoot } = require('react-dom/client') as typeof import('react-dom/client')
+  const { act } = require('react-dom/test-utils') as { act(callback: () => Promise<void>): Promise<void> }
+  const t = (key: keyof typeof en, params?: Record<string, unknown>) => en[key].replace(/\{(\w+)\}/g, (_m, name: string) => String(params?.[name] ?? ''))
+  const root = createRoot(document.getElementById('root')!)
+  const gear = () => document.getElementById('dshlo-plugin-settings') as HTMLButtonElement | null
+  await act(async () => { root.render(React.createElement(Page!, { t, ...main!.inject!() })) })
+  assert.equal(gear(), null, 'without pluginNavigation there is no settings button')
+
+  const opened: string[] = []
+  const disposers: Array<() => void> = []
+  await act(async () => {
+    withNavigation!({
+      effect: (f: () => () => void) => { disposers.push(f()) },
+      pluginNavigation: { openBundle: (name: string) => { opened.push(name) }, openList: () => {} },
+    })
+  })
+  assert.equal(gear()?.getAttribute('aria-label'), 'Plugin settings')
+  await act(async () => { gear()!.click() })
+  assert.deepEqual(opened, ['dsh-loadout-manager'])
+
+  await act(async () => { (document.getElementById('dshlo-open-catalog') as HTMLButtonElement).click() })
+  assert.ok(gear(), 'the button stays on the Catalog subpage')
+
+  await act(async () => { for (const dispose of disposers) dispose() })
+  assert.equal(gear(), null, 'the button goes away with the service')
+  await act(async () => { root.unmount() })
+})
+
 test('the plugin configuration page switches autoUpdate through the Host form', async () => {
   const { plugin } = loadBundle()
   let Config: ComponentType<Record<string, unknown>> | undefined
@@ -843,6 +888,7 @@ test('with the chat present, apply registers the turn skills Definitions and the
   plugin.apply({
     effect: (f: () => unknown) => f(),
     inject: (deps: string[], callback: (scoped: unknown) => void) => {
+      if (!deps.includes('uiConversation')) return
       assert.deepEqual(deps, ['uiConversation'])
       callback({ effect: (f: () => unknown) => f(), slots, uiConversation: { events: { register: (d: { kind: string }) => { kinds.push(d.kind); return () => {} } } } })
     },
