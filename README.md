@@ -17,7 +17,7 @@ A plugin for DeepSeek Harness (DSH). Stock DSH has no single page that shows whi
 
 ### Overview by level
 
-Loadout Manager appears in the left sidebar. At the top of the page you pick a scope: Global or one of your workspaces. The Skills, Instructions, and MCP tabs show everything the agent gets in that scope, including the AGENTS.md and CLAUDE.md files DSH loads on its own. The Catalog page opens from the header and is covered below. Any file opens right in its row.
+Loadout Manager appears in the left sidebar. At the top of the page you pick a scope: Global or one of your workspaces. The Skills, Instructions, and MCP tabs show everything the agent gets in that scope, including the AGENTS.md and CLAUDE.md files DSH loads on its own. Files from the workspace's subfolders are marked Loaded on demand: DSH adds such a file once the agent reads, writes, or edits a file in its folder. The Catalog page opens from the header and is covered below. Any file opens right in its row.
 
 ### Skill management
 
