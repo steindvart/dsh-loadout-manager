@@ -165,7 +165,10 @@ function Row({ t, scope, locked, reload, notify, entry }: RowProps & { entry: It
 
   let control: ReactNode
   if (entry.kind === 'instruction') {
-    control = <span className={css.fixed} title={t('alwaysLoadedHint')}>{t('alwaysLoaded')}</span>
+    const instruction = entry.item
+    control = instruction.loading === 'on-demand'
+      ? <span className={css.fixed} title={t('loadedOnDemandHint', { folder: instruction.location })}>{t('loadedOnDemand')}</span>
+      : <span className={css.fixed} title={t('alwaysLoadedHint')}>{t('alwaysLoaded')}</span>
   } else if (entry.kind === 'skill') {
     const skill = entry.item
     control = (
