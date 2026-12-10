@@ -862,6 +862,86 @@ test('after a Catalog source is removed, focus moves to the next source', async 
   await page.unmount()
 })
 
+/** A copy of `name` at `level` with an update available, plus `extra` flags. */
+const updatable = (name: string, level: 'global' | 'project', extra: Partial<IndexView['entries'][number]['installs'][number]> = {}) => ({
+  level, version: '0.9.0', installedAt: 1, updateAvailable: true, modified: false, foreign: false, unmanaged: false,
+  installedFrom: 'owner/repo', path: `/home/me/.agents/skills/${name}`, ...extra,
+})
+
+const skill = (name: string, installs: IndexView['entries'][number]['installs']) => ({
+  source: 'owner/repo', kind: 'skill' as const, name, description: `About ${name}`, version: '1.0.0', tags: [], installs,
+})
+
+/** Index entries for Update all: two plain updates, a modified and a foreign copy, an up-to-date copy, and a project-only update. */
+const updatesIndex: IndexView = {
+  ...indexView,
+  entries: [
+    skill('tdd', [updatable('tdd', 'global')]),
+    skill('lint', [updatable('lint', 'global')]),
+    skill('edited', [updatable('edited', 'global', { modified: true })]),
+    skill('borrowed', [updatable('borrowed', 'global', { foreign: true, installedFrom: 'other/repo' })]),
+    skill('fresh', [updatable('fresh', 'global', { updateAvailable: false })]),
+    skill('local', [updatable('local', 'project')]),
+  ],
+}
+
+const updateAllButton = () => [...document.querySelectorAll('button')].find(item => item.textContent?.startsWith('Update all')) as HTMLButtonElement | undefined
+
+test('Update all is shown only when an entry at the selected level has an update', async () => {
+  const page = await openCatalog(installedIndex)
+  assert.equal(updateAllButton(), undefined, 'nothing to update, no button')
+  await page.unmount()
+})
+
+test('Update all updates the entries of the selected level one at a time and skips modified and foreign copies', async () => {
+  const answers: Array<() => void> = []
+  const page = await openCatalog(updatesIndex, {
+    'index-install': (body: { name: string }) => new Promise((resolve) => { answers.push(() => { resolve(installed(body.name)) }) }),
+  })
+  assert.equal(updateAllButton()?.textContent, 'Update all (4)', 'the count covers every update at the global level')
+  await page.act(async () => { updateAllButton()!.click() })
+  await page.settle()
+  assert.deepEqual(page.calls.filter(([op]) => op === 'index-install'), [
+    ['index-install', { source: 'owner/repo', kind: 'skill', name: 'tdd', force: false }],
+  ], 'the second update waits for the first')
+  assert.ok(catalogRow('About tdd').row?.textContent?.includes('Loading…'), 'the row being updated shows that it is busy')
+  assert.equal(page.button('Updating…').getAttribute('aria-disabled'), 'true', 'the button ignores presses during the run')
+  answers.shift()!()
+  await page.settle()
+  assert.deepEqual(page.calls.filter(([op]) => op === 'index-install').map(([, body]) => (body as { name: string }).name), ['tdd', 'lint'])
+  answers.shift()!()
+  await page.settle()
+  assert.equal(page.calls.filter(([op]) => op === 'index-install').length, 2, 'modified, foreign, and project copies are not touched')
+  assert.ok(page.text().includes('Updated: 2. Skipped: 2; update these from their own rows.'))
+  await page.unmount()
+})
+
+test('a failed update in Update all shows the error in its row and counts as skipped', async () => {
+  const index: IndexView = { ...updatesIndex, entries: updatesIndex.entries.slice(0, 2) }
+  const page = await openCatalog(index, {
+    'index-install': (body: { name: string }) => body.name === 'tdd' ? failure('dsh-loadout-manager/fetch', 'Source unreachable') : installed(body.name),
+  })
+  await page.act(async () => { updateAllButton()!.click() })
+  await page.settle()
+  assert.deepEqual(page.calls.filter(([op]) => op === 'index-install').map(([, body]) => (body as { name: string }).name), ['tdd', 'lint'], 'the run goes on after a failure')
+  assert.ok(catalogRow('About tdd').row?.textContent?.includes('Source unreachable'))
+  assert.ok(page.text().includes('Updated: 1. Skipped: 1; update these from their own rows.'))
+  await page.unmount()
+})
+
+test('when Update all leaves nothing to update, focus moves to its result', async () => {
+  const index: IndexView = { ...updatesIndex, entries: updatesIndex.entries.slice(0, 1) }
+  const done: IndexView = { ...index, entries: [skill('tdd', [updatable('tdd', 'global', { updateAvailable: false })])] }
+  const page = await openCatalog(index, { 'index-state': done })
+  const button = updateAllButton()!
+  button.focus()
+  await page.act(async () => { button.click() })
+  await page.settle()
+  assert.equal(updateAllButton(), undefined)
+  assert.equal(document.activeElement?.textContent, 'Updated: 1.')
+  await page.unmount()
+})
+
 test('under StrictMode Cancel still returns focus to the trash button', async () => {
   const page = await openPage(indexView, {}, undefined, { strict: true })
   await checkConfirmation(page, document.querySelector('button[aria-label="Delete"]') as HTMLButtonElement, 'Move to the trash?')
