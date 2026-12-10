@@ -168,6 +168,11 @@ export function TrashIcon(): ReactNode {
   )
 }
 
+/** A CSS ring for a running request; the text next to it says what runs, so assistive technology skips the ring. */
+export function Spinner(): ReactNode {
+  return <span className={css.spinner} aria-hidden="true" />
+}
+
 /** Globe for the global scope, folder for a workspace. */
 export function ScopeIcon({ global }: { global: boolean }): ReactNode {
   return global

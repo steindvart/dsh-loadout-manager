@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { IndexEntryView, IndexInstallView, IndexSourceView, IndexView } from '../shared/api.ts'
 import { CallError, call, messageOf } from './api.ts'
-import { Confirm, TrashIcon, type T } from './controls.tsx'
+import { Confirm, Spinner, TrashIcon, type T } from './controls.tsx'
 import css from './Loadout.module.css'
 import type { Scope } from './items.tsx'
 
@@ -22,7 +22,8 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
   const [view, setView] = useState<IndexView | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [loading, setLoading] = useState(true)
-  const [sourceBusy, setSourceBusy] = useState<string | undefined>(undefined)
+  /** The running source request: a refresh of one source or of all (no `source`), or a removal. */
+  const [sourceBusy, setSourceBusy] = useState<{ action: 'refresh' | 'remove', source?: string } | undefined>(undefined)
   /** Busy rows by entry key, each with the token of the action that holds it. */
   const [actionBusy, setActionBusy] = useState<Readonly<Record<string, number>>>({})
   const lastAction = useRef(0)
@@ -56,7 +57,7 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
   useEffect(() => { void load(true) }, [load])
 
   const refreshSource = async (source?: string): Promise<void> => {
-    setSourceBusy(source ?? '*')
+    setSourceBusy({ action: 'refresh', source })
     setError(undefined)
     try {
       setView(await call('index-refresh', { ...target(), ...source !== undefined ? { source } : {} }))
@@ -83,7 +84,7 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
   }
 
   const removeSource = async (source: string): Promise<void> => {
-    setSourceBusy(source)
+    setSourceBusy({ action: 'remove', source })
     setError(undefined)
     try {
       setView(await call('index-remove-source', { ...target(), source }))
@@ -160,6 +161,9 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
   const entries = filterEntries(view?.entries ?? [], query)
   const groups = groupBySource(entries)
   const currentLevel = scope.level
+  // The first load refreshes stale sources, so it counts as Refresh all.
+  const refreshingAll = loading || (sourceBusy?.action === 'refresh' && sourceBusy.source === undefined)
+  const refreshing = (source: string): boolean => refreshingAll || (sourceBusy?.action === 'refresh' && sourceBusy.source === source)
 
   return (
     <div className={css.tabpanel}>
@@ -182,20 +186,23 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
             type="button"
             className={`${css.btn} ${css.catalogHeadAction}`}
             data-tone="outline"
-            disabled={sources.length === 0 || sourceBusy !== undefined}
+            disabled={sources.length === 0 || sourceBusy !== undefined || loading}
+            data-busy={refreshingAll ? 'true' : undefined}
             title={t('catalogRefreshAll')}
             onClick={() => { void refreshSource() }}
           >
-            {t('catalogRefreshAll')}
+            {refreshingAll ? <><Spinner />{t('catalogRefreshing')}</> : t('catalogRefreshAll')}
           </button>
         </div>
         <p className={css.note}>{t('catalogSourcesNote')}</p>
         {view !== undefined ? <div className={css.mono}>{t('catalogSourcesFile', { path: view.sourcesPath })}</div> : null}
-        <div className={css.list}>
-          {sources.length === 0
-            ? <div className={css.empty} role={loading ? 'status' : undefined}>{loading && view === undefined ? t('catalogLoading') : t('catalogNoSources')}</div>
+        <div className={css.list} aria-busy={loading || sourceBusy !== undefined ? true : undefined}>
+          {view === undefined && refreshingAll
+            ? <div className={css.busy} role="status"><Spinner />{t('catalogLoading')}</div>
+            : sources.length === 0
+            ? <div className={css.empty}>{t('catalogNoSources')}</div>
             : sources.map(source => (
-              <div key={source.source} className={css.row}>
+              <div key={source.source} className={css.row} aria-busy={refreshing(source.source) ? true : undefined}>
                 <div className={css.rowLine}>
                   <div className={css.rowMain}>
                     <div className={css.name}>
@@ -217,12 +224,13 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
                       type="button"
                       className={css.btn}
                       data-tone="outline"
-                      disabled={sourceBusy !== undefined}
+                      disabled={sourceBusy !== undefined || loading}
+                      data-busy={refreshing(source.source) ? 'true' : undefined}
                       onClick={() => { void refreshSource(source.source) }}
                     >
-                      {sourceBusy === source.source ? t('loading') : t('catalogRefresh')}
+                      {refreshing(source.source) ? <><Spinner />{t('catalogRefreshing')}</> : t('catalogRefresh')}
                     </button>
-                    <button type="button" className={css.btn} data-tone="danger" aria-label={t('catalogRemove')} title={t('catalogRemove')} disabled={sourceBusy !== undefined} onClick={() => { setRemovingSource(source.source) }}>
+                    <button type="button" className={css.btn} data-tone="danger" aria-label={t('catalogRemove')} title={t('catalogRemove')} disabled={sourceBusy !== undefined || loading} onClick={() => { setRemovingSource(source.source) }}>
                       <TrashIcon />
                     </button>
                   </div>
@@ -274,8 +282,9 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
             onChange={event => { setQuery(event.target.value) }}
           />
         </div>
-        {loading && view === undefined
-          ? <div className={css.empty} role="status">{t('catalogLoading')}</div>
+        {view === undefined && refreshingAll
+          // The index list above announces the load; this copy only shows it.
+          ? <div className={css.list} aria-busy><div className={css.busy}><Spinner />{t('catalogLoading')}</div></div>
           : null}
         {entries.length === 0 && sources.length > 0
           ? <div className={css.empty}>{query.trim() !== '' ? t('catalogNoMatches') : t('catalogEmpty')}</div>
@@ -285,7 +294,7 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
                 <h3 className={css.groupTitle}>{sourceTitles.get(source) ?? source}</h3>
                 <span className={css.groupCount}>{items.length}</span>
               </div>
-              <div className={css.list}>
+              <div className={css.list} aria-busy={refreshing(source) ? true : undefined}>
                 {items.map(entry => (
                   <EntryRow
                     key={entryKey(entry)}

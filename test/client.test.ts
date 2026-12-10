@@ -937,3 +937,100 @@ test('with the chat present, apply registers the turn skills Definitions and the
   assert.equal(document.getElementById('root')!.textContent, '', 'a turn that used no skill has no line')
   await act(async () => { root.unmount(); configRoot.unmount() })
 })
+
+/** An answer for `fakeHost` values that waits until `release()`. */
+function heldAnswer(value: unknown) {
+  let release = (): void => {}
+  const held = new Promise<unknown>((resolve) => { release = () => { resolve(value) } })
+  return { answer: () => held, release: () => { release() } }
+}
+
+test('the first Catalog load shows a spinner in a busy block, not an empty-list note', async () => {
+  const refresh = heldAnswer(indexView)
+  const page = await openCatalog(indexView, { 'index-refresh': refresh.answer })
+  const blocks = [...document.querySelectorAll('[class*="_busy_"]')]
+  assert.equal(blocks.length, 2, 'both the index list and the entry list show the busy block')
+  for (const block of blocks) {
+    assert.equal(block.textContent, 'Loading catalog…')
+    assert.ok(block.querySelector('[class*="_spinner_"][aria-hidden="true"]'), 'the block has a spinner hidden from assistive technology')
+    assert.ok(!block.matches('[class*="_empty_"]'), 'the block is not styled as an empty-list note')
+    assert.equal(block.closest('[aria-busy]')?.getAttribute('aria-busy'), 'true', 'its list is marked busy')
+  }
+  assert.equal(document.querySelectorAll('[role="status"]').length, 1, 'the loading is announced once')
+  assert.equal(page.button('Refreshing…').disabled, true, 'Refresh all shows the refresh and waits for it')
+
+  refresh.release()
+  await page.settle()
+  assert.equal(document.querySelectorAll('[class*="_busy_"]').length, 0, 'the busy blocks go once the catalog is read')
+  assert.equal(document.querySelectorAll('[aria-busy="true"]').length, 0, 'no list stays busy')
+  assert.ok(page.text().includes('Team skills'))
+  await page.unmount()
+})
+
+test('Refresh all marks the button, every index row, and the lists busy until the refresh ends', async () => {
+  const twoSources: IndexView = {
+    ...indexView,
+    sources: [...indexView.sources, { source: 'other/repo', kind: 'git', title: 'Other skills', fetchedAt: 1, itemCount: 0 }],
+  }
+  let refreshes = 0
+  const refresh = heldAnswer(twoSources)
+  const page = await openCatalog(twoSources, { 'index-refresh': () => { refreshes += 1; return refreshes === 1 ? twoSources : refresh.answer() } })
+  await page.act(async () => { page.button('Refresh all').click() })
+
+  const all = page.button('Refreshing…')
+  assert.ok(all, 'the button says it is refreshing')
+  assert.equal(all.disabled, true)
+  assert.ok(all.querySelector('[class*="_spinner_"]'), 'the button has a spinner')
+  for (const title of ['Team skills', 'Other skills']) {
+    const { row } = catalogRow(title)
+    assert.equal(row?.getAttribute('aria-busy'), 'true', `the ${title} row is busy`)
+    assert.ok(row?.querySelector('button [class*="_spinner_"]'), `the ${title} row's Refresh button has a spinner`)
+  }
+  const lists = [...document.querySelectorAll('[class*="_list_"]')]
+  assert.ok(lists.length >= 2 && lists.every(list => list.getAttribute('aria-busy') === 'true'), 'every list is marked busy')
+
+  refresh.release()
+  await page.settle()
+  assert.equal(page.button('Refresh all').disabled, false)
+  assert.equal(document.querySelectorAll('[aria-busy="true"]').length, 0, 'nothing stays busy')
+  assert.equal(document.querySelectorAll('[class*="_spinner_"]').length, 0, 'no spinner stays')
+  await page.unmount()
+})
+
+test('a single-source Refresh marks only its own row and entries busy', async () => {
+  const twoSources: IndexView = {
+    ...indexView,
+    sources: [...indexView.sources, { source: 'other/repo', kind: 'git', title: 'Other skills', fetchedAt: 1, itemCount: 1 }],
+    entries: [...indexView.entries, { source: 'other/repo', kind: 'skill', name: 'lint', description: 'Lint it', tags: [], installs: [] }],
+  }
+  let refreshes = 0
+  const refresh = heldAnswer(twoSources)
+  const page = await openCatalog(twoSources, { 'index-refresh': () => { refreshes += 1; return refreshes === 1 ? twoSources : refresh.answer() } })
+  await page.act(async () => { catalogRow('Other skills').action!.click() })
+
+  assert.equal(catalogRow('Other skills').row?.getAttribute('aria-busy'), 'true')
+  assert.equal(catalogRow('Other skills').action?.textContent, 'Refreshing…')
+  assert.equal(catalogRow('Team skills').row?.getAttribute('aria-busy'), null, 'the other row is not busy')
+  assert.equal(page.button('Refresh all').disabled, true, 'Refresh all waits, but does not claim a refresh of everything')
+  assert.equal(catalogRow('Lint it').row?.closest('[class*="_list_"]')?.getAttribute('aria-busy'), 'true', 'the refreshed index\'s entries are busy')
+  assert.equal(catalogRow('Test first').row?.closest('[class*="_list_"]')?.getAttribute('aria-busy'), null, 'the other index\'s entries are not')
+
+  refresh.release()
+  await page.settle()
+  assert.equal(document.querySelectorAll('[aria-busy="true"]').length, 0)
+  await page.unmount()
+})
+
+test('Retry after a failed first load shows the busy block again', async () => {
+  let refreshes = 0
+  const refresh = heldAnswer(indexView)
+  const page = await openCatalog(indexView, { 'index-refresh': () => { refreshes += 1; return refreshes === 1 ? failure('dsh-loadout-manager/fetch', 'Network is down') : refresh.answer() } })
+  assert.ok(page.text().includes('Network is down'))
+  assert.equal(document.querySelectorAll('[class*="_busy_"]').length, 0, 'a failed load is not shown as loading')
+  await page.act(async () => { page.button('Retry').click() })
+  assert.equal(document.querySelector('[role="status"]')?.textContent, 'Loading catalog…', 'the retry is announced as a load')
+  refresh.release()
+  await page.settle()
+  assert.ok(page.text().includes('Team skills'))
+  await page.unmount()
+})
