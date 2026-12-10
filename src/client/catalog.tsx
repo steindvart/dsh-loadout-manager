@@ -34,6 +34,12 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState('')
   const [adding, setAdding] = useState(false)
+  const [updatingAll, setUpdatingAll] = useState(false)
+  const [updateAllResult, setUpdateAllResult] = useState<{ updated: number, skipped: number } | undefined>(undefined)
+  const updateAllButton = useRef<HTMLButtonElement>(null)
+  const updateAllStatus = useRef<HTMLParagraphElement>(null)
+  /** Update all held focus when its run ended; its result takes focus if the button is gone. */
+  const focusUpdateAllStatus = useRef(false)
 
   const target = useCallback(
     () => scope.workspacePath === undefined ? {} : { workspacePath: scope.workspacePath },
@@ -54,6 +60,12 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
 
   // load() sets state only after the awaited request, so the effect does not render in a cascade.
   useEffect(() => { void load(true) }, [load])
+
+  useEffect(() => {
+    if (!focusUpdateAllStatus.current) return
+    focusUpdateAllStatus.current = false
+    if (updateAllButton.current === null) updateAllStatus.current?.focus()
+  }, [updateAllResult])
 
   const refreshSource = async (source?: string): Promise<void> => {
     setSourceBusy(source ?? '*')
@@ -122,7 +134,7 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
       free()
       await onChanged()
     } catch (failure) {
-      if (failure instanceof CallError && REPLACE_CODES.some(code => failure.code.endsWith(code))) {
+      if (isReplaceError(failure)) {
         // The page may be out of date about what holds the name; reread it so the prompt names the right copy.
         setView(await call('index-state', target()))
         setConfirmKey(key)
@@ -132,6 +144,56 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
     } finally {
       free()
     }
+  }
+
+  /**
+   * Update every entry of the current level that has an update, one at a time
+   * through the same install call as the row's Update button, so each row
+   * shows its own busy state and error. As in the Host's auto-update pass,
+   * copies with local changes or from another index are skipped: each keeps
+   * its row's confirmation.
+   */
+  const updateAll = async (): Promise<void> => {
+    const pending = (view?.entries ?? []).filter(entry => hasUpdate(entry, scope.level) && actionBusy[entryKey(entry)] === undefined)
+    setUpdatingAll(true)
+    setUpdateAllResult(undefined)
+    let updated = 0
+    let skipped = 0
+    try {
+      for (const entry of pending) {
+        const here = entry.installs.find(install => install.level === scope.level)
+        if (here?.modified === true || here?.foreign === true) {
+          skipped += 1
+          continue
+        }
+        const key = entryKey(entry)
+        const free = startAction(key)
+        setRowError(rest => without(rest, key))
+        try {
+          const result = await call('index-install', { ...target(), source: entry.source, kind: entry.kind, name: entry.name, force: false })
+          if (result.note !== undefined) setRowNote(rest => ({ ...rest, [key]: result.note as string }))
+          else setRowNote(rest => without(rest, key))
+          updated += 1
+        } catch (failure) {
+          skipped += 1
+          // A copy changed after the page read it waits for its row's confirmation, like a modified one.
+          if (!isReplaceError(failure)) setRowError(rest => ({ ...rest, [key]: messageOf(failure) }))
+        }
+        try {
+          // Reread before freeing the row, so it shows the new copy or the change that stopped the update.
+          setView(await call('index-state', target()))
+        } catch {
+          // The row keeps its old state until the next refresh.
+        } finally {
+          free()
+        }
+      }
+    } finally {
+      focusUpdateAllStatus.current = document.activeElement !== null && document.activeElement === updateAllButton.current
+      setUpdatingAll(false)
+      setUpdateAllResult({ updated, skipped })
+    }
+    if (updated > 0) await onChanged()
   }
 
   const remove = async (entry: IndexEntryView, path: string): Promise<void> => {
@@ -160,6 +222,7 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
   const entries = filterEntries(view?.entries ?? [], query)
   const groups = groupBySource(entries)
   const currentLevel = scope.level
+  const updateCount = (view?.entries ?? []).filter(entry => hasUpdate(entry, currentLevel)).length
 
   return (
     <div className={css.tabpanel}>
@@ -262,8 +325,31 @@ export function CatalogPanel({ t, scope, onChanged }: CatalogPanelProps): ReactN
         <div className={css.partHead}>
           <h2 className={css.partTitle}>{t('catalogAvailable')}</h2>
           <span className={css.groupCount}>{entries.length}</span>
+          {updateCount > 0 || updatingAll
+            ? (
+              <button
+                ref={updateAllButton}
+                type="button"
+                className={`${css.btn} ${css.catalogHeadAction}`}
+                data-tone="outline"
+                aria-disabled={updatingAll}
+                onClick={() => { if (!updatingAll) void updateAll() }}
+              >
+                {updatingAll ? t('catalogUpdatingAll') : t('catalogUpdateAll', { count: updateCount })}
+              </button>
+            )
+            : null}
         </div>
         <p className={css.note}>{t('catalogScopeNote')}</p>
+        {updateAllResult !== undefined
+          ? (
+            <p ref={updateAllStatus} className={css.note} role="status" tabIndex={-1}>
+              {updateAllResult.skipped > 0
+                ? t('catalogUpdateAllDoneSkipped', updateAllResult)
+                : t('catalogUpdateAllDone', updateAllResult)}
+            </p>
+          )
+          : null}
         <div className={css.catalogTools}>
           <input
             className={css.input}
@@ -414,6 +500,15 @@ function EntryRow({
 
 /** Host error codes that mean "confirm to replace the copy holding this name". */
 const REPLACE_CODES = ['/modified', '/unmanaged', '/conflict'] as const
+
+function isReplaceError(failure: unknown): boolean {
+  return failure instanceof CallError && REPLACE_CODES.some(code => failure.code.endsWith(code))
+}
+
+/** The entry has a copy at `level` whose source has newer content. */
+function hasUpdate(entry: IndexEntryView, level: Scope['level']): boolean {
+  return entry.installs.some(install => install.level === level && install.updateAvailable)
+}
 
 function installLabel(t: T, install: IndexInstallView, sourceName: (source: string) => string): string {
   if (install.unmanaged) return t('catalogUnmanaged')

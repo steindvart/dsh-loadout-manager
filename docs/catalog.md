@@ -27,6 +27,12 @@ An update is available when the source content changed (a git tree or blob id, a
 
 Installs and refreshes of one source run one at a time, so a refresh never resets a git clone while an install copies from it.
 
+## Updating all
+
+While at least one entry has an update at the level selected on the page, the Available heading shows an Update all button with the number of such entries. The count covers every entry of that level, whatever the search field filters, and includes the copies the run will skip.
+
+The button updates the entries one at a time through the same `index-install` call as the row's Update button, so each row shows its own busy state and error. It skips copies with local changes (`modified`) and copies installed from another index (`foreign`), as the auto-update pass does, because each of them needs its row's confirmation. An update that fails, or finds the copy changed after the page read it, also counts as skipped, and a failure shows its error in the row. When the run ends, a line under the heading reports how many entries were updated and how many were skipped. If no update is left and the button had focus, focus moves to that line.
+
 ## Auto-update
 
 The plugin config has an `autoUpdate` switch, off by default. It is a volatile field, so it is the one control the plugin's configuration page on the Plugins page renders, and it starts or stops the timer without remounting the plugin; `maxBytes` stays an ordinary field edited through the profile patch. While the switch is on, the Host refreshes every index source and updates the installed copies whose source published newer content, once when the switch turns on and then every 30 minutes. A pass updates only the global level: the Host does not enumerate projects, so project installs stay manual. Copies with local changes (`modified`) and copies installed from another index (`foreign`) are left alone; a copy whose update fails mid-pass is also skipped, and nothing is deleted on failure.
