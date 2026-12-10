@@ -78,7 +78,7 @@ A minimal format 1 index:
 }
 ```
 
-On the page you search across all sources, install an entry into the chosen scope, update it when its source publishes newer content or a newer version, and delete an installed copy from the same row. Each row shows which index an installed copy came from. If the name is already taken by a skill you wrote yourself, by a copy from another index, or by a copy with local edits, the row says so and replaces that copy only after you confirm. The replaced copy goes to the trash.
+On the page you search across all sources, install an entry into the chosen scope, update it when its source publishes newer content or a newer version, and delete an installed copy from the same row. Each row shows which index an installed copy came from. If the name is already taken by a skill you wrote yourself, by a copy from another index, or by a copy with local edits, the row says so and replaces that copy only after you confirm. The replaced copy goes to the trash. When several entries have updates, **Update all** in the Available heading updates them one by one; copies with local edits or from another index still wait for their own row.
 
 [docs/indexes.md](https://github.com/steindvart/dsh-loadout-manager/blob/main/docs/indexes.md) covers sources, both index formats, and HTTP archives; [docs/catalog.md](https://github.com/steindvart/dsh-loadout-manager/blob/main/docs/catalog.md) covers installs, updates, and replacements.
 
