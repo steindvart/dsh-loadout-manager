@@ -10,11 +10,12 @@ import { join, relative, resolve, sep } from 'node:path'
 import type { SkillInvocationPolicy, SkillSummary } from '@deepseek-ai/dsh-skill'
 import { parseFrontmatter, type FrontmatterValue } from './frontmatter.ts'
 import { parseLoadout, ruleEnabled, skillState, type Loadout, type SkillState } from './loadout.ts'
-import type { Level, RuleSource, SkillSource } from '../shared/api.ts'
+import { listSubfolders } from './subfolders.ts'
+import type { InstructionLoading, Level, RuleSource, SkillSource } from '../shared/api.ts'
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-export type { Level, RuleSource, SkillSource }
+export type { InstructionLoading, Level, RuleSource, SkillSource }
 
 export interface Homes {
   /** `$DSH_HOME` */
@@ -28,7 +29,7 @@ export interface ScanOptions extends Homes {
   customSkillDirs?: readonly string[]
   /** Workspace project root; omit for the global level alone. */
   projectRoot?: string | undefined
-  /** Workspace folder inside the project; instruction files are read from the project root down to it. */
+  /** Workspace folder inside the project; instruction files are read from the project root down to it, and below it. */
   workspacePath?: string | undefined
 }
 
@@ -75,6 +76,8 @@ export interface InstructionItem {
   /** `dsh`, `agents`, or the directory relative to the project root (`.` for the root). */
   location: string
   file: string
+  /** `always`: on the chain DSH loads into every session; `on-demand`: below the workspace folder, added once the agent touches a file there. */
+  loading: InstructionLoading
 }
 
 export interface LevelState {
@@ -111,23 +114,28 @@ const PROJECT_INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md', 'AGENTS.local.md', 
 /**
  * Instruction files in the order DSH loads them: `$DSH_HOME/AGENTS.md`,
  * `$DSH_AGENTS_HOME/AGENTS.md`, then every candidate in each directory from
- * the project root down to the workspace folder.
+ * the project root down to the workspace folder. After them come the
+ * candidates in the folders below the workspace folder, which DSH adds once
+ * the agent reads, writes, or edits a file there ({@link listSubfolders}).
  */
 export async function scanInstructions({ dshHome, agentsHome, projectRoot, workspacePath }: ScanOptions): Promise<InstructionItem[]> {
   const found: InstructionItem[] = []
   for (const [location, home] of [['dsh', dshHome], ['agents', agentsHome]] as const) {
     const file = join(home, GLOBAL_INSTRUCTION_FILE)
-    if (await isFile(file)) found.push({ name: GLOBAL_INSTRUCTION_FILE, level: 'global', location, file })
+    if (await isFile(file)) found.push({ name: GLOBAL_INSTRUCTION_FILE, level: 'global', location, file, loading: 'always' })
   }
   if (projectRoot === undefined) return found
-  for (const dir of directoryChain(projectRoot, workspacePath ?? projectRoot)) {
-    const location = relative(projectRoot, dir).split(sep).join('/') || '.'
-    for (const name of PROJECT_INSTRUCTION_FILES) {
-      const file = join(dir, name)
-      if (await isFile(file)) found.push({ name, level: 'project', location, file })
-    }
-  }
-  return found
+  const chain = directoryChain(projectRoot, workspacePath ?? projectRoot)
+  for (const dir of chain) found.push(...await projectCandidates(projectRoot, dir, 'always'))
+  const leaf = chain.at(-1) ?? resolve(projectRoot)
+  const nested = await Promise.all((await listSubfolders(leaf)).map(folder => projectCandidates(projectRoot, join(leaf, folder), 'on-demand')))
+  return [...found, ...nested.flat()]
+}
+
+async function projectCandidates(projectRoot: string, dir: string, loading: InstructionLoading): Promise<InstructionItem[]> {
+  const location = relative(projectRoot, dir).split(sep).join('/') || '.'
+  const files = await Promise.all(PROJECT_INSTRUCTION_FILES.map(async name => ({ name, file: join(dir, name), present: await isFile(join(dir, name)) })))
+  return files.filter(({ present }) => present).map(({ name, file }) => ({ name, level: 'project', location, file, loading }))
 }
 
 /** Directories from `root` down to `leaf`, inclusive; `root` alone when `leaf` is outside it. */

@@ -252,7 +252,7 @@ function skillView(item: SkillItem): SkillView {
 
 /** Instruction files are read-only: DSH loads every one it finds, `loadout.json` does not switch them. */
 function instructionView(item: InstructionItem): InstructionView {
-  return { name: item.name, location: item.location, file: item.file }
+  return { name: item.name, location: item.location, file: item.file, loading: item.loading }
 }
 
 function ruleView(item: RuleItem): RuleView {

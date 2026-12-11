@@ -74,7 +74,7 @@ const level = (root: string) => ({
   loadoutPath: `${root}/loadout.json`,
   skills: [{ name: 'tdd', description: 'Test first', version: '3.0.0', source: 'user-agents' as const, state: 'manual' as const, fileManual: false, readOnly: false, file: `${root}/skills/tdd/SKILL.md`, entry: `${root}/skills/tdd` }],
   rules: [{ id: 'agents/style', name: 'style', source: 'agents' as const, enabled: true, file: `${root}/rules/style.md` }],
-  instructions: [{ name: 'AGENTS.md', location: 'agents', file: `${root}/AGENTS.md` }],
+  instructions: [{ name: 'AGENTS.md', location: 'agents', file: `${root}/AGENTS.md`, loading: 'always' as const }],
   mcp: [
     {
       name: 'everything', source: 'profile' as const, transport: 'stdio' as const, endpoint: 'npx -y @modelcontextprotocol/server-everything', enabled: true,
@@ -206,7 +206,18 @@ test('the page switches tabs and scope and asks the Host for the chosen workspac
   window.localStorage.clear()
   const calls = fakeHost(window, body => body.workspacePath === undefined
     ? { global: level('/home/me/.agents') }
-    : { global: level('/home/me/.agents'), workspace: { path: body.workspacePath, projectRoot: body.workspacePath, ...level(`${body.workspacePath}/.agents`) } })
+    : {
+      global: level('/home/me/.agents'),
+      workspace: {
+        path: body.workspacePath,
+        projectRoot: body.workspacePath,
+        ...level(`${body.workspacePath}/.agents`),
+        instructions: [
+          { name: 'AGENTS.md', location: '.', file: `${body.workspacePath}/AGENTS.md`, loading: 'always' as const },
+          { name: 'CLAUDE.md', location: 'packages/api', file: `${body.workspacePath}/packages/api/CLAUDE.md`, loading: 'on-demand' as const },
+        ],
+      },
+    })
   let Page: ComponentType<Record<string, unknown>> | undefined
   plugin.apply({
     effect: (f: () => unknown) => f(),
@@ -247,6 +258,10 @@ test('the page switches tabs and scope and asks the Host for the chosen workspac
   assert.deepEqual(calls.map(([op, body]) => [op, body]), [['state', {}], ['state', { workspacePath: '/work/repo' }]])
   assert.equal(window.localStorage.getItem('dsh-loadout-manager.scope'), '/work/repo')
   assert.ok(document.body.textContent?.includes('/work/repo/.agents/loadout.json'))
+  assert.deepEqual(names().slice(0, 2), ['Project root', 'packages/api'], 'nested files group under their folder after the chain')
+  const onDemand = [...document.querySelectorAll('span')].find(span => span.textContent === 'Loaded on demand')
+  assert.ok(onDemand?.getAttribute('title')?.includes('a file in packages/api or below it'), 'the on-demand label names the folder')
+  assert.equal([...document.querySelectorAll('span')].filter(span => span.textContent === 'Always loaded').length, 1)
 
   await act(async () => { (document.getElementById('dshlo-tab-mcp') as HTMLButtonElement).click() })
   const text = () => document.body.textContent ?? ''
